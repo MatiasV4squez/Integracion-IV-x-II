@@ -1,4 +1,4 @@
-import type { RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
+import type { RegisteredUser, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
 
 /**
  * Puerto de autenticación. Adaptadores: `infrastructure/http/http-auth-gateway` (usuarios-auth vía
@@ -6,7 +6,7 @@ import type { RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
  */
 export interface AuthGateway {
   login(email: string, password: string): Promise<ServiceResult<{ user: User; token: string }>>;
-  register(input: RegisterInput): Promise<ServiceResult<User>>;
+  register(input: RegisterInput): Promise<ServiceResult<RegisteredUser>>;
   /** Simula el clic en el enlace de verificación que llega por correo (RF01, BR11). */
   verifyEmail(email: string): Promise<ServiceResult<User>>;
   /** Envía (otra vez) el enlace de verificación al correo. Solo existe con backend. */

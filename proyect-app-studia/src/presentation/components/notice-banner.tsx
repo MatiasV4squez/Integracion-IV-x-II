@@ -1,9 +1,12 @@
-import { StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
+import { noticeA11yLabel } from '@/presentation/a11y/labels';
+import { DECORATIVE } from '@/presentation/a11y/props';
 import { Txt } from '@/presentation/components/txt';
 import type { Tone } from '@/presentation/constants/tones';
 import { RADIUS } from '@/presentation/constants/ui';
 import { useTone } from '@/presentation/hooks/use-tone';
+import { useEnterAnimation } from '@/presentation/motion/fade-in';
 
 const ICONS: Record<Tone, string> = {
   info: 'ℹ️',
@@ -18,10 +21,15 @@ type Props = { tone?: Tone; title?: string; message: string };
 
 export function NoticeBanner({ tone = 'info', title, message }: Props) {
   const colors = useTone(tone);
+  const enter = useEnterAnimation();
 
   return (
-    <View style={[styles.box, { backgroundColor: colors.bg }]} accessibilityRole="alert">
-      <Txt variant="body" style={styles.icon}>
+    <Animated.View
+      style={[styles.box, { backgroundColor: colors.bg }, enter]}
+      accessible
+      accessibilityRole="alert"
+      accessibilityLabel={noticeA11yLabel(tone, message, title)}>
+      <Txt variant="body" style={styles.icon} {...DECORATIVE}>
         {ICONS[tone]}
       </Txt>
       <View style={styles.text}>
@@ -34,7 +42,7 @@ export function NoticeBanner({ tone = 'info', title, message }: Props) {
           {message}
         </Txt>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

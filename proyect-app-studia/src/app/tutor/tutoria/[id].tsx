@@ -106,7 +106,7 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
       marginBottom: Spacing.sm,
     },
-    avatarText: { color: colors.primary, fontWeight: '800', fontSize: 22 },
+    avatarText: { color: colors.primaryText, fontWeight: '800', fontSize: 22 },
     studentName: { color: colors.text, fontSize: 19, fontWeight: '800' },
     subject: { color: colors.textMuted, fontSize: 14 },
     badge: {

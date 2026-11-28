@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla';
 
 import type { DisponibilidadUseCases } from '@/application/disponibilidad/disponibilidad';
 import type { SesionesUseCases } from '@/application/sesiones/sesiones';
-import type { ClosureResult, MyAvailabilityBlock, Session } from '@/domain/sesiones/session';
+import type { ClosureResult, MyAvailabilityBlock, Report, Session } from '@/domain/sesiones/session';
 import { countPendingRequests, type FlowResult, type FlowState } from '@/domain/sesiones/session-machine';
 import { errorMessage } from '@/shared/errors';
 
@@ -17,6 +17,15 @@ export type RemoteActions = {
   declare: (session: Session, result: ClosureResult) => Promise<RemoteResult>;
   rate: (id: string, rating: number) => Promise<RemoteResult>;
   report: (session: Session, reason: string, description: string) => Promise<RemoteResult>;
+};
+
+/**
+ * Reportes que el usuario ya envió, por id de sesión. reportes-moderacion no expone "mis reportes",
+ * así que la app los recuerda en el dispositivo (por usuario) para no ofrecer reportar dos veces.
+ */
+export type ReportesEnviados = {
+  leer: () => Promise<Record<string, Report>>;
+  guardar: (reportes: Record<string, Report>) => Promise<void>;
 };
 
 export type SessionsState = {
@@ -59,6 +68,8 @@ export type SessionsStoreDeps = {
   disponibilidad: Pick<DisponibilidadUseCases, 'misBloques' | 'publicar' | 'actualizar' | 'quitar'>;
   /** Con backend: si el usuario actual puede tener horarios propios publicados. */
   isTutor: () => boolean;
+  /** Con backend: dónde se recuerdan los reportes enviados (sin esto, solo duran en memoria). */
+  reportesEnviados?: ReportesEnviados;
   now?: () => string;
 };
 
@@ -82,14 +93,24 @@ export function createSessionsStore(deps: SessionsStoreDeps) {
       return result;
     };
 
+    // Reportes enviados por el usuario actual (se cargan una vez por inicio de sesión).
+    let reportes: Record<string, Report> | null = null;
+    const reportesActuales = async () => {
+      reportes ??= (await deps.reportesEnviados?.leer().catch(() => ({}))) ?? {};
+      return reportes;
+    };
+    const conReportes = (sessions: Session[], enviados: Record<string, Report>) =>
+      sessions.map((s) => (enviados[s.id] && !s.report ? { ...s, report: enviados[s.id] } : s));
+
     const reload = async (): Promise<void> => {
       if (!api) return;
       try {
-        const [sessions, bloques] = await Promise.all([
+        const [sessions, bloques, enviados] = await Promise.all([
           deps.sesiones.listar(),
           deps.isTutor() ? deps.disponibilidad.misBloques() : Promise.resolve<MyAvailabilityBlock[]>([]),
+          reportesActuales(),
         ]);
-        commit({ sessions, clock: nowIso(), reserved: get().reserved });
+        commit({ sessions: conReportes(sessions, enviados), clock: nowIso(), reserved: get().reserved });
         set({ myAvailability: bloques, loadError: null });
       } catch (e) {
         set({ loadError: errorMessage(e) });
@@ -158,7 +179,15 @@ export function createSessionsStore(deps: SessionsStoreDeps) {
       cancel: call(deps.sesiones.cancelar),
       declare: call(deps.sesiones.declarar),
       rate: call(deps.sesiones.calificar),
-      report: call(deps.sesiones.reportar),
+      report: async (session, reason, description) => {
+        const res = await deps.sesiones.reportar(session, reason, description);
+        if (!res.ok) return res;
+        const enviados = { ...(await reportesActuales()), [session.id]: { reason: reason.trim(), description: description.trim(), at: nowIso() } };
+        reportes = enviados;
+        await deps.reportesEnviados?.guardar(enviados).catch(() => undefined);
+        await reload();
+        return { ok: true };
+      },
     };
 
     // Con backend el reloj es el real (lo usan los avisos y fases de check-in).
@@ -190,6 +219,7 @@ export function createSessionsStore(deps: SessionsStoreDeps) {
           void reload();
         } else {
           // Al cerrar sesión se limpia lo del usuario anterior.
+          reportes = null;
           set({ sessions: [], now: nowIso(), reserved: {}, pendingCount: 0, myAvailability: [], loaded: false, loadError: null });
         }
       },

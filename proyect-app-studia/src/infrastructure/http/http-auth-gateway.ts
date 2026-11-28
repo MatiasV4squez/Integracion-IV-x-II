@@ -15,6 +15,8 @@ function toFailure(error: unknown, byStatus: Partial<Record<number, AuthErrorCod
       AUTH_INVALID_CREDENTIALS: 'INVALID_CREDENTIALS' as const,
       AUTH_ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED' as const,
       AUTH_ACCOUNT_INACTIVE: 'ACCOUNT_INACTIVE' as const,
+      // Desde que usuarios-auth exige verificar el correo antes de iniciar sesión.
+      AUTH_EMAIL_NOT_VERIFIED: 'ACCOUNT_INACTIVE' as const,
     }[error.code ?? ''] ?? byStatus[error.status];
   if (code) return fail(code, error.message);
   if (error.status >= 500) return fail('SERVER_ERROR', 'El servidor no está disponible en este momento. Intenta más tarde.');
@@ -40,7 +42,8 @@ export function createHttpAuthGateway(): AuthGateway {
       try {
         const res = await authApi.registrar(input.name.trim(), input.email, input.password);
         const user = authApi.aUser({ id_usuario: res.id, nombre: res.nombre, correo_institucional: res.correo, estado_cuenta: res.estado, roles: ['ESTUDIANTE'] });
-        return { ok: true, data: user };
+        // El micro ya envió el enlace al registrar; solo si no pudo hay que reenviarlo.
+        return { ok: true, data: { ...user, verificationLinkSent: res.verificacion !== 'PENDIENTE_ENVIO' } };
       } catch (error) {
         return toFailure(error, { 409: 'EMAIL_TAKEN' });
       }
@@ -80,7 +83,8 @@ export function createHttpAuthGateway(): AuthGateway {
 
     async validateSession() {
       try {
-        await authApi.fetchSesionActual();
+        // Al abrir la app se espera como máximo 5 s: si no responde, se conserva la sesión ('unknown').
+        await authApi.fetchSesionActual(undefined, 5_000);
         return 'valid';
       } catch (error) {
         return error instanceof AppError && (error.status === 401 || error.status === 403) ? 'invalid' : 'unknown';

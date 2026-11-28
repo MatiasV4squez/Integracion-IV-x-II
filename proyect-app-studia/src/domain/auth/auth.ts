@@ -40,6 +40,12 @@ export type AuthErrorCode =
 /** Resultado de un servicio: nunca lanza por errores esperados, así la UI siempre puede mostrar un mensaje. */
 export type ServiceResult<T> = { ok: true; data: T } | { ok: false; error: AuthErrorCode; message: string };
 
+/**
+ * Cuenta recién creada. Con backend, usuarios-auth genera el enlace de verificación al registrar:
+ * `verificationLinkSent` es false si no pudo entregarlo (hay que pedir uno nuevo con el reenvío).
+ */
+export type RegisteredUser = User & { verificationLinkSent?: boolean };
+
 export type LoginInput = { email: string; password: string };
 export type RegisterInput = { name: string; email: string; password: string };
 

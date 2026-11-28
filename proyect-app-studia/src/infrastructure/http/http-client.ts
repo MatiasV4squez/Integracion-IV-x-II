@@ -6,7 +6,7 @@ import { AppError } from '@/shared/errors';
  * Cliente HTTP hacia el API Gateway de los microservicios (lo usan los adaptadores de `infrastructure/http`).
  * Si EXPO_PUBLIC_API_URL no está definida, la raíz de composición (`src/di`) usa los adaptadores demo.
  *
- * EXPO_PUBLIC_API_URL es la raíz del Gateway (p. ej. http://192.168.1.10:8080/api); cada
+ * EXPO_PUBLIC_API_URL es la raíz del Gateway (https://api-gateway.inf.uct.cl/api, en .env); cada
  * micro se alcanza con su prefijo (ver SERVICIOS).
  */
 export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || null;
@@ -21,7 +21,7 @@ export const SERVICIOS = {
   reportes: '/reportes-moderacion',
 } as const;
 
-/** JWT de usuarios-auth; lo fija el almacenamiento del token (src/services/index.ts) al iniciar sesión o al rehidratar. */
+/** JWT de usuarios-auth; lo fija el almacenamiento del token (src/di/container.ts) al iniciar sesión o al rehidratar. */
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
@@ -62,13 +62,36 @@ function buildUrl(path: string, query?: Query) {
   return `${API_URL}${path}${params ? `?${params}` : ''}`;
 }
 
-type RequestOptions = { query?: Query; body?: unknown; form?: FormData; signal?: AbortSignal; raw?: boolean };
+type RequestOptions = { query?: Query; body?: unknown; form?: FormData; signal?: AbortSignal; raw?: boolean; timeoutMs?: number };
+
+/** Tiempo máximo de una petición: sin esto, una red colgada deja la pantalla cargando para siempre. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+/** Las subidas de archivos (certificados) pueden tardar más con datos móviles. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** Señal que se cancela si la cancela quien llama o si se cumple el tiempo máximo. */
+function withTimeout(signal: AbortSignal | undefined, ms: number) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  const forward = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', forward, { once: true });
+  return {
+    signal: controller.signal,
+    timedOut: () => controller.signal.aborted && !signal?.aborted,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forward);
+    },
+  };
+}
 
 async function send(method: string, path: string, opts: RequestOptions): Promise<Response> {
   if (!API_URL) throw new AppError('API no configurada (EXPO_PUBLIC_API_URL).', 0, 'NO_API');
   let response: Response;
   // Las subidas usan el fetch de React Native: acepta archivos { uri, name, type } en FormData.
   const doFetch = opts.form ? globalThis.fetch : fetch;
+  const limit = withTimeout(opts.signal, opts.timeoutMs ?? (opts.form ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS));
   try {
     response = (await doFetch(buildUrl(path, opts.query), {
       method,
@@ -79,11 +102,14 @@ async function send(method: string, path: string, opts: RequestOptions): Promise
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
       body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
-      signal: opts.signal,
+      signal: limit.signal,
     })) as unknown as Response;
   } catch (error) {
     if (opts.signal?.aborted) throw error;
+    if (limit.timedOut()) throw new AppError('El servidor tardó demasiado en responder. Intenta de nuevo.', 0, 'TIMEOUT');
     throw new AppError('No pudimos conectar con el servidor. Revisa tu conexión.', 0, 'NETWORK_ERROR');
+  } finally {
+    limit.done();
   }
   if (!response.ok) {
     if (response.status === 401 && authToken) onUnauthorized?.();
@@ -103,7 +129,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
 }
 
 export const api = {
-  get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>('GET', path, { query, signal }),
+  get: <T>(path: string, query?: Query, signal?: AbortSignal, timeoutMs?: number) => request<T>('GET', path, { query, signal, timeoutMs }),
   post: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>('POST', path, { body, signal }),
   patch: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>('PATCH', path, { body, signal }),
   delete: <T>(path: string, signal?: AbortSignal) => request<T>('DELETE', path, { signal }),

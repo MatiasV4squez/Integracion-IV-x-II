@@ -1,7 +1,7 @@
 import { AUTH, STORAGE } from '@/shared/app-config';
 import type { AuthGateway } from '@/application/ports/auth-gateway';
 import type { StorageService, TokenStorage } from '@/application/ports/storage';
-import type { AuthSession, LoginInput, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
+import type { AuthSession, LoginInput, RegisteredUser, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
 import { isInstitutionalEmail, normalizeEmail } from '@/domain/auth/email';
 import { isTokenExpired } from '@/domain/auth/token';
 
@@ -82,7 +82,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     return storage.getJSON<User>(STORAGE.KEYS.AUTH_USER);
   }
 
-  async function register(input: RegisterInput): Promise<ServiceResult<User>> {
+  async function register(input: RegisterInput): Promise<ServiceResult<RegisteredUser>> {
     if (!isInstitutionalEmail(input.email)) return { ok: false, error: 'INVALID_EMAIL_DOMAIN', message: DOMAIN_MESSAGE };
     return gateway.register({ ...input, email: normalizeEmail(input.email) });
   }

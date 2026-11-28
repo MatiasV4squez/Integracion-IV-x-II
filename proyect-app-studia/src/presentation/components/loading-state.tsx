@@ -1,23 +1,27 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Txt } from '@/presentation/components/txt';
-import { useUI } from '@/presentation/hooks/use-ui';
+import { DECORATIVE } from '@/presentation/a11y/props';
+import { SkeletonCard } from '@/presentation/motion/skeleton';
 
-type Props = { message?: string };
+type Props = { message?: string; /** Tarjetas de relleno a mostrar. */ cards?: number };
 
-/** Estado de carga inicial (aún no hay datos que mostrar). */
-export function LoadingState({ message = 'Cargando…' }: Props) {
-  const ui = useUI();
+/**
+ * Estado de carga inicial: tarjetas "esqueleto" con la forma del contenido que viene, en vez de un
+ * spinner. Se siente más rápido porque la pantalla ya tiene su estructura. El lector de pantalla
+ * anuncia `message`.
+ */
+export function LoadingState({ message = 'Cargando…', cards = 3 }: Props) {
   return (
-    <View style={styles.box} accessibilityRole="progressbar" accessibilityLabel={message}>
-      <ActivityIndicator size="large" color={ui.primary} />
-      <Txt variant="small" color="muted">
-        {message}
-      </Txt>
+    <View style={styles.box} accessible accessibilityRole="progressbar" accessibilityLabel={message}>
+      {Array.from({ length: cards }, (_, i) => (
+        <View key={i} {...DECORATIVE}>
+          <SkeletonCard />
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 32 },
+  box: { gap: 12, paddingVertical: 4 },
 });

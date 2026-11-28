@@ -1,6 +1,8 @@
 import type { DatosPublicos, UsuariosRepository } from '@/application/ports/repositories';
 import type { User } from '@/domain/auth/auth';
 
+import { createLookupCache } from '@/shared/lookup-cache';
+
 import { api, SERVICIOS } from './http-client';
 
 /** Usuario según usuarios-auth (los IDs BIGINT viajan como texto, roles y estado en mayúsculas). */
@@ -40,12 +42,22 @@ export const login = (correo: string, password: string) =>
 export const logout = () => api.post<void>(`${SERVICIOS.usuarios}/auth/logout`, undefined);
 
 /** GET /usuarios-auth/auth/sesion — valida que el token siga vigente (no revocado ni inactivo). */
-export const fetchSesionActual = (signal?: AbortSignal) =>
-  api.get<{ sub: string; roles: string[] }>(`${SERVICIOS.usuarios}/auth/sesion`, undefined, signal);
+export const fetchSesionActual = (signal?: AbortSignal, timeoutMs?: number) =>
+  api.get<{ sub: string; roles: string[] }>(`${SERVICIOS.usuarios}/auth/sesion`, undefined, signal, timeoutMs);
+
+/** Respuesta del registro: la cuenta nace INACTIVO y el micro ya generó (o no pudo entregar) el enlace. */
+export type RegistroResponse = {
+  id: string;
+  nombre: string;
+  correo: string;
+  estado: string;
+  verificacion?: 'ENLACE_GENERADO' | 'PENDIENTE_ENVIO';
+  mensaje?: string;
+};
 
 /** POST /usuarios-auth/usuarios/registro — la contraseña viaja en `password_hash` (así la nombra el micro). */
 export const registrar = (nombre: string, correo: string, password: string) =>
-  api.post<{ id: string; nombre: string; correo: string; estado: string }>(`${SERVICIOS.usuarios}/usuarios/registro`, {
+  api.post<RegistroResponse>(`${SERVICIOS.usuarios}/usuarios/registro`, {
     nombre,
     correo_institucional: correo,
     password_hash: password,
@@ -73,11 +85,16 @@ export async function fetchDatosPublicos(ids: string[], signal?: AbortSignal): P
   return porId;
 }
 
-/** Adaptador del puerto UsuariosRepository: si usuarios-auth falla, devuelve un mapa vacío (se muestran IDs). */
+/**
+ * Adaptador del puerto UsuariosRepository. Los nombres casi no cambian, así que se guardan 5 minutos en
+ * memoria: los listados, el detalle y la búsqueda dejan de repetir la misma consulta a usuarios-auth.
+ * Si usuarios-auth falla, devuelve un mapa vacío (se muestran IDs).
+ */
 export function createHttpUsuariosRepository(): UsuariosRepository {
+  const cache = createLookupCache(fetchDatosPublicos, { ttlMs: 5 * 60_000 });
   return {
     datosPublicos: (ids, signal) =>
-      fetchDatosPublicos(ids, signal).catch((error: unknown) => {
+      cache.get(ids, signal).catch((error: unknown) => {
         if (signal?.aborted) throw error;
         return new Map<string, DatosPublicos>();
       }),

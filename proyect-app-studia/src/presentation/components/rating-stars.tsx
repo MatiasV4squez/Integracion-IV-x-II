@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ratingA11yLabel, starA11yLabel } from '@/presentation/a11y/labels';
 import { Txt } from '@/presentation/components/txt';
-import { RATING } from '@/shared/app-config';
 import { useUI } from '@/presentation/hooks/use-ui';
+import { RATING } from '@/shared/app-config';
 
 const STEPS = Array.from({ length: RATING.MAX - RATING.MIN + 1 }, (_, i) => RATING.MIN + i);
 
@@ -18,7 +19,12 @@ export function RatingStars({ value, onChange, size = 20 }: Props) {
   const ui = useUI();
 
   return (
-    <View style={styles.row} accessibilityLabel={`Calificación ${value} de ${RATING.MAX}`}>
+    <View
+      style={styles.row}
+      // Solo lectura: una imagen con su valor. Seleccionable: un grupo de opciones (radio).
+      accessible={!onChange}
+      accessibilityRole={onChange ? 'radiogroup' : 'image'}
+      accessibilityLabel={onChange ? `Calificación, ${value ? ratingA11yLabel(value) : 'sin elegir'}` : ratingA11yLabel(value)}>
       {STEPS.map((n) => {
         const filled = n <= value;
         const star = (
@@ -27,8 +33,9 @@ export function RatingStars({ value, onChange, size = 20 }: Props) {
         return onChange ? (
           <Pressable
             key={n}
-            accessibilityRole="button"
-            accessibilityLabel={`${n} ${n === 1 ? 'estrella' : 'estrellas'}`}
+            accessibilityRole="radio"
+            accessibilityLabel={starA11yLabel(n)}
+            accessibilityState={{ checked: n === value }}
             hitSlop={6}
             onPress={() => onChange(n)}>
             {star}

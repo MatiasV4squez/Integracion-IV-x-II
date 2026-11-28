@@ -1,6 +1,7 @@
 import type { CatalogoRepository, DatosPublicos, SesionesRepository, UsuariosRepository } from '@/application/ports/repositories';
+import type { SessionAction } from '@/domain/sesiones/session-machine';
 import type { Materia } from '@/domain/catalogo/materia';
-import type { Session, SessionStatus } from '@/domain/sesiones/session';
+import type { ClosureResult, Session, SessionStatus } from '@/domain/sesiones/session';
 
 import { materiaPorCodigo } from './catalogo-api';
 import { api, currentUserId, SERVICIOS } from './http-client';
@@ -20,6 +21,29 @@ type SesionApi = {
   resultado_provisional?: boolean;
   calificaciones?: { id_evaluador: string; id_evaluado: string; puntuacion: number }[];
 };
+
+/** GET /sessions/:id — la sesión con encuentro, declaraciones, calificaciones y acciones habilitadas. */
+type DetalleSesionApi = SesionApi & {
+  datos_encuentro: { modalidad: 'PRESENCIAL' | 'EN_LINEA' | null; lugar: string | null; enlace: string | null };
+  declaraciones: { id_usuario: string; resultado_declarado: string }[];
+  acciones_disponibles: {
+    aceptar: boolean;
+    rechazar: boolean;
+    cancelar: boolean;
+    declarar_cierre: boolean;
+    calificar: boolean;
+    resolver_conflicto: boolean;
+  };
+};
+
+/** Acciones del micro -> acciones de la app (resolver_conflicto es del panel de administración). */
+const ACCIONES: [keyof DetalleSesionApi['acciones_disponibles'], SessionAction][] = [
+  ['aceptar', 'aceptar'],
+  ['rechazar', 'rechazar'],
+  ['cancelar', 'cancelar'],
+  ['declarar_cierre', 'declarar_resultado'],
+  ['calificar', 'calificar'],
+];
 
 /** Datos de apoyo para armar sesiones: catálogo y nombres de las personas (usuarios-auth). */
 type ContextoSesiones = { materias: Materia[]; personas: Map<string, DatosPublicos> };
@@ -68,12 +92,36 @@ export function createHttpSesionesRepository(deps: { catalogo: CatalogoRepositor
   return {
     /** GET /sessions/history — sesiones del usuario como tutor o tutee (el filtro lo aplica la aplicación). */
     async listar(signal) {
-      const historial = await api.get<SesionApi[]>(`${SERVICIOS.sesiones}/sessions/history`, undefined, signal);
+      // El catálogo no depende del historial: se piden juntos (el catálogo además queda en caché).
+      const [historial, materias] = await Promise.all([
+        api.get<SesionApi[]>(`${SERVICIOS.sesiones}/sessions/history`, undefined, signal),
+        deps.catalogo.listar(signal),
+      ]);
+      const personas = await deps.usuarios.datosPublicos(historial.flatMap((s) => [s.id_tutor, s.id_tutee]), signal);
+      return historial.map((s) => aSession(s, { materias, personas }));
+    },
+
+    /** GET /sessions/:id — detalle autorizado (solo participantes o administradores). */
+    async detalle(id, signal) {
+      const d = await api.get<DetalleSesionApi>(`${SERVICIOS.sesiones}/sessions/${encodeURIComponent(id)}`, undefined, signal);
       const [materias, personas] = await Promise.all([
         deps.catalogo.listar(signal),
-        deps.usuarios.datosPublicos(historial.flatMap((s) => [s.id_tutor, s.id_tutee]), signal),
+        deps.usuarios.datosPublicos([d.id_tutor, d.id_tutee], signal),
       ]);
-      return historial.map((s) => aSession(s, { materias, personas }));
+      const base = aSession(d, { materias, personas });
+      const me = currentUserId();
+      const declarado = (propia: boolean) => {
+        const r = d.declaraciones.find((x) => (x.id_usuario === me) === propia)?.resultado_declarado;
+        return r ? (r.toLowerCase() as ClosureResult) : undefined;
+      };
+      const { modalidad, lugar, enlace } = d.datos_encuentro;
+      const session: Session = {
+        ...base,
+        place: lugar ?? (modalidad === 'EN_LINEA' ? 'En línea' : undefined),
+        meetingLink: enlace ?? undefined,
+        declaration: d.declaraciones.length ? { mine: declarado(true), theirs: declarado(false) } : undefined,
+      };
+      return { session, actions: ACCIONES.filter(([k]) => d.acciones_disponibles[k]).map(([, a]) => a) };
     },
 
     /** POST /sessions — crea la solicitud (sesión PENDIENTE) y reserva el bloque en materias-tutores. */

@@ -97,6 +97,11 @@ describe('BR15 - cancelación', () => {
     assert.equal(canCancel('confirmada', startsAt, '2026-09-30T14:00:00.000Z'), false);
     assert.equal(canCancel('pendiente', startsAt, '2026-09-29T10:00:00.000Z'), false);
   });
+
+  it('el Tutee puede retirar su solicitud pendiente; el Tutor no', () => {
+    assert.equal(canCancel('pendiente', startsAt, '2026-09-29T10:00:00.000Z', 'tutee'), true);
+    assert.equal(canCancel('pendiente', startsAt, '2026-09-29T10:00:00.000Z', 'tutor'), false);
+  });
 });
 
 describe('BR10 - reportes', () => {
@@ -117,9 +122,9 @@ describe('acciones disponibles por estado y rol', () => {
     alreadyRated: false,
   };
 
-  it('pendiente: solo el Tutor acepta/rechaza (BR14)', () => {
+  it('pendiente: solo el Tutor acepta/rechaza (BR14); el Tutee puede retirarla', () => {
     assert.deepEqual(getAvailableActions({ ...base, status: 'pendiente', role: 'tutor' }), ['aceptar', 'rechazar']);
-    assert.deepEqual(getAvailableActions({ ...base, status: 'pendiente', role: 'tutee' }), []);
+    assert.deepEqual(getAvailableActions({ ...base, status: 'pendiente', role: 'tutee' }), ['cancelar']);
   });
 
   it('confirmada antes del inicio: cancelar + reportar; después del inicio: solo reportar', () => {
@@ -245,6 +250,14 @@ describe('flujo completo de una sesión', () => {
     e = ok(expireRequest(e.state, e.session.id));
     assert.equal(e.session.status, 'expirada');
     assert.equal(e.state.reserved.b1, 0);
+  });
+
+  it('el Tutee retira su solicitud pendiente y libera el cupo', () => {
+    let r = ok(request(empty()));
+    assert.equal(r.state.reserved.b1, 1);
+    r = ok(cancelSession(r.state, r.session.id));
+    assert.equal(r.session.status, 'cancelada');
+    assert.equal(r.state.reserved.b1, 0);
   });
 
   it('cancelar libera el cupo y solo antes del inicio (BR15)', () => {

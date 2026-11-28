@@ -76,8 +76,8 @@ tiene un mensaje para mostrar.
 4. Conectarlo en `di/container.ts` y usarlo desde la pantalla vía `useCases`.
 
 ### Conexión con los microservicios
-Con `EXPO_PUBLIC_API_URL` (raíz del API Gateway, p. ej. `http://192.168.1.10:8080/api`; ver `.env.example`)
-`di/container.ts` conecta los adaptadores HTTP; sin ella, los demo.
+Con `EXPO_PUBLIC_API_URL` (raíz del API Gateway: `https://api-gateway.inf.uct.cl/api`, en `.env`)
+`di/container.ts` conecta los adaptadores HTTP; sin ella, los demo. La App solo habla con el Gateway.
 
 - El JWT se guarda en SecureStore y el cliente HTTP lo envía en `Authorization: Bearer`.
 - Un 401 de cualquier micro cierra la sesión con un aviso (`authStore.expire`).
@@ -158,6 +158,17 @@ El cargador de `scripts/` permite importar los módulos `.ts` con el alias `@/`.
   así las pruebas usan memoria y un reloj falso.
 - Los módulos que se prueban **no pueden importar React ni librerías nativas**. Por eso los adaptadores están
   separados en `infrastructure/storage/` y `infrastructure/platform/`, y la presentación los recibe desde `di/container.ts`.
+- **Capa de presentación:** se prueban los stores, los esquemas de formularios, la navegación por rol, las
+  constantes (`constants/constants.test.mjs`) y la accesibilidad (`a11y/`).
+
+### Accesibilidad de los componentes compartidos
+
+- Los textos que leen los lectores de pantalla salen de `presentation/a11y/labels.ts` (funciones puras y probadas):
+  anuncian lo mismo que se ve, sin códigos internos ni emojis.
+- Lo decorativo (emojis, iniciales del avatar, marcas del temporizador) se oculta con `DECORATIVE` de `a11y/props.ts`.
+- `Txt` con variante `h1`/`h2`/`h3` se anuncia como encabezado.
+- `a11y/contrast.test.mjs` exige contraste WCAG AA a la paleta (`UI`, `TONES`, `Colors`, avatares): 4.5:1 para texto
+  y 3:1 para lo que no es texto. Si se agrega un color nuevo para texto, hay que sumar su par a esa prueba.
 
 ## 10. Cuentas de demostración
 

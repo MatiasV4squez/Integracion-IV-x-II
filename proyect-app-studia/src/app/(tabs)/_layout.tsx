@@ -13,7 +13,8 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 function tabIcon(active: IconName, inactive: IconName) {
   function TabIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
-    return <Ionicons name={focused ? active : inactive} size={26} color={color} />;
+    // RN 0.88: ColorValue también admite null; la barra siempre entrega un color en texto.
+    return <Ionicons name={focused ? active : inactive} size={26} color={typeof color === 'string' ? color : undefined} />;
   }
   return TabIcon;
 }

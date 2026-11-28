@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { isApiEnabled } from '@/di/container';
+import { isApiEnabled, useCases } from '@/di/container';
 import { AppButton } from '@/presentation/components/app-button';
 import { AttendanceCard } from '@/presentation/components/attendance-card';
 import { Avatar } from '@/presentation/components/avatar';
@@ -19,6 +19,7 @@ import { TicketCard } from '@/presentation/components/ticket-card';
 import { TicketHeader } from '@/presentation/components/ticket-header';
 import { Txt } from '@/presentation/components/txt';
 import { STATUS_META } from '@/presentation/constants/session-status';
+import { useAsync } from '@/presentation/hooks/use-async';
 import { useAuth } from '@/presentation/hooks/use-auth';
 import { useUI } from '@/presentation/hooks/use-ui';
 import { useSessions } from '@/presentation/hooks/use-sessions';
@@ -40,12 +41,14 @@ import {
   expireRequest,
   getAvailableActions,
   getCheckInPhase,
+  hasReachedConfirmed,
   rateSession,
   reportSession,
   requestExpiresAt,
   respondToRequest,
   startSessionNow,
   type FlowResult,
+  type SessionAction,
 } from '@/domain/sesiones/session-machine';
 
 type Props = { sessionId?: string };
@@ -67,8 +70,15 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
   const api = isApiEnabled();
   const [busy, setBusy] = useState(false);
 
-  const session =
+  const listed =
     sessions.find((s) => s.id === sessionId) ?? sessions.find((s) => s.id === lastViewedId) ?? sessions.find((s) => s.status === 'confirmada') ?? sessions[0];
+
+  // Con backend se pide el detalle (GET /sessions/:id): lugar o enlace, declaraciones y las acciones que
+  // el servidor permite. La clave cambia cuando la lista se recarga tras una acción, así se vuelve a pedir.
+  const detailKey = api && listed ? `detalle:${listed.id}:${listed.status}:${listed.events.length}:${listed.myRating ?? ''}` : null;
+  const detail = useAsync(detailKey, (signal) => useCases.sesiones.detalle(listed!.id, signal));
+  const remoteDetail = detail.data?.session.id === listed?.id ? detail.data : undefined;
+  const session = listed && remoteDetail ? { ...listed, ...remoteDetail.session, report: listed.report } : listed;
 
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [rating, setRating] = useState(0);
@@ -81,9 +91,10 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
   const [description, setDescription] = useState('');
   const [showDemo, setShowDemo] = useState(false);
 
+  const viewedId = listed?.id;
   useEffect(() => {
-    if (session) setLastViewed(session.id);
-  }, [session, setLastViewed]);
+    if (viewedId) setLastViewed(viewedId);
+  }, [viewedId, setLastViewed]);
 
   // Al cambiar de sesión se limpian los formularios (sincronizado durante el
   // render, no en un efecto, siguiendo el patrón de React para "adjusting
@@ -111,15 +122,17 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
 
   const id = session.id;
   const iAmTutee = session.myRole === 'tutee';
-  const actions = getAvailableActions({
-    status: session.status,
-    role: session.myRole,
-    startsAt: session.startsAt,
-    now,
-    alreadyRated: session.myRating !== undefined,
-    alreadyDeclared: !!session.declaration?.mine,
-    alreadyReported: !!session.report,
-  });
+  const actions: SessionAction[] = remoteDetail
+    ? [...remoteDetail.actions, ...(hasReachedConfirmed(session.status) && !session.report ? (['reportar'] as const) : [])]
+    : getAvailableActions({
+        status: session.status,
+        role: session.myRole,
+        startsAt: session.startsAt,
+        now,
+        alreadyRated: session.myRating !== undefined,
+        alreadyDeclared: !!session.declaration?.mine,
+        alreadyReported: !!session.report,
+      });
   const has = (a: (typeof actions)[number]) => actions.includes(a);
 
   const act = (op: Parameters<typeof run>[0], okText: string) => {
@@ -252,10 +265,16 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
             ) : null}
             {has('cancelar') ? (
               <AppButton
-                label="Cancelar sesión"
+                label={session.status === 'pendiente' ? 'Retirar solicitud' : 'Cancelar sesión'}
                 variant="danger"
                 disabled={busy}
-                onPress={() => perform((s) => cancelSession(s, id), () => remote.cancel(id), 'Sesión cancelada. El cupo quedó liberado.')}
+                onPress={() =>
+                  perform(
+                    (s) => cancelSession(s, id),
+                    () => remote.cancel(id),
+                    session.status === 'pendiente' ? 'Solicitud retirada. El horario quedó libre.' : 'Sesión cancelada. El cupo quedó liberado.',
+                  )
+                }
               />
             ) : null}
             {has('declarar_resultado') ? (
@@ -310,6 +329,7 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
           <Person name={session.tutee.name} role="Tutee" />
           <Info label="Solicitada" value={formatDateTime(session.createdAt)} />
           {session.topic ? <Info label="Unidad" value={session.topic} /> : null}
+          {session.meetingLink ? <Info label="Enlace" value={session.meetingLink} /> : null}
         </Card>
 
         {/* Contenido */}

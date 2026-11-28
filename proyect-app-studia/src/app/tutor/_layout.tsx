@@ -13,6 +13,7 @@ export default function TutorStackLayout() {
         headerTitleStyle: { color: colors.text, fontWeight: '700' },
         headerShadowVisible: true,
         contentStyle: { backgroundColor: colors.background },
+        animation: 'slide_from_right',
       }}>
       <Stack.Screen name="mis-tutorias" options={{ title: 'Mis tutorías' }} />
       <Stack.Screen name="tutoria/[id]" options={{ title: 'Detalle de tutoría' }} />

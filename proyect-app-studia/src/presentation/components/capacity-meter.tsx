@@ -1,5 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
+import { capacityA11yLabel } from '@/presentation/a11y/labels';
+import { DECORATIVE } from '@/presentation/a11y/props';
 import { Txt } from '@/presentation/components/txt';
 import { useTone } from '@/presentation/hooks/use-tone';
 import { useUI } from '@/presentation/hooks/use-ui';
@@ -13,8 +15,8 @@ export function CapacityMeter({ enrolled, capacity }: Props) {
   const tone = useTone(full ? 'danger' : enrolled / capacity >= 0.6 ? 'warning' : 'success');
 
   return (
-    <View style={styles.wrap} accessibilityLabel={`Inscritos ${enrolled} de ${capacity}`}>
-      <View style={styles.bars}>
+    <View style={styles.wrap} accessible accessibilityRole="text" accessibilityLabel={capacityA11yLabel(enrolled, capacity)}>
+      <View style={styles.bars} {...DECORATIVE}>
         {Array.from({ length: capacity }, (_, i) => (
           <View key={i} style={[styles.bar, { backgroundColor: i < enrolled ? tone.fg : ui.border }]} />
         ))}

@@ -61,7 +61,7 @@ function RootNavigator() {
   useSessionActivity();
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       {/* Cualquier usuario con sesión */}
       <Stack.Protected guard={canAccess('authenticated', session)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

@@ -35,6 +35,7 @@ function build(options = {}) {
     sesiones: useCases.sesiones,
     disponibilidad: useCases.disponibilidad,
     isTutor: options.isTutor ?? (() => false),
+    reportesEnviados: options.reportesEnviados,
   });
 }
 
@@ -181,5 +182,38 @@ describe('sesiones (Zustand): con backend', () => {
     assert.equal(res.ok, true);
     assert.deepEqual(publicarInput, BLOCK_INPUT);
     assert.equal(reloadCalled, true);
+  });
+
+  it('recuerda los reportes enviados: la sesión queda marcada al recargar y se guarda en el dispositivo', async () => {
+    const sesion = { id: 's1', status: 'completada', events: [] };
+    let guardado = null;
+    const store = build({
+      api: true,
+      overrides: { sesiones: { listar: async () => [sesion] } },
+      reportesEnviados: { leer: async () => ({}), guardar: async (r) => void (guardado = r) },
+    });
+    await store.getState().reload();
+    assert.equal(store.getState().sessions[0].report, undefined);
+
+    const res = await store.getState().remote.report(sesion, ' Impuntualidad ', ' Llegó tarde ');
+    assert.equal(res.ok, true);
+    assert.equal(store.getState().sessions[0].report.reason, 'Impuntualidad');
+    assert.equal(guardado.s1.description, 'Llegó tarde');
+  });
+
+  it('aplica los reportes guardados de antes y no marca nada si el reporte falla', async () => {
+    const previo = { reason: 'Otro', description: 'x', at: '2026-09-28T12:00:00.000Z' };
+    let guardar = 0;
+    const store = build({
+      api: true,
+      overrides: { sesiones: { listar: async () => [{ id: 's1', events: [] }, { id: 's2', events: [] }], reportar: async () => ({ ok: false, error: 'no' }) } },
+      reportesEnviados: { leer: async () => ({ s1: previo }), guardar: async () => void guardar++ },
+    });
+    await store.getState().reload();
+    assert.deepEqual(store.getState().sessions[0].report, previo);
+    const res = await store.getState().remote.report({ id: 's2' }, 'Otro', 'y');
+    assert.equal(res.ok, false);
+    assert.equal(store.getState().sessions[1].report, undefined);
+    assert.equal(guardar, 0);
   });
 });

@@ -21,7 +21,16 @@ const COLORS = { text: 'text', muted: 'muted', primary: 'primaryText', onPrimary
 export type TxtProps = TextProps & { variant?: Variant; color?: ColorKey };
 
 /** Texto del rediseño: tamaños y colores consistentes, con soporte claro/oscuro. */
+/** Los títulos se anuncian como encabezados: el lector de pantalla permite saltar entre secciones. */
+const HEADINGS = new Set<Variant>(['h1', 'h2', 'h3']);
+
 export function Txt({ variant = 'body', color = 'text', style, ...rest }: TxtProps) {
   const ui = useUI();
-  return <Text style={[VARIANTS[variant], { color: ui[COLORS[color]] }, style]} {...rest} />;
+  return (
+    <Text
+      accessibilityRole={HEADINGS.has(variant) ? 'header' : undefined}
+      style={[VARIANTS[variant], { color: ui[COLORS[color]] }, style]}
+      {...rest}
+    />
+  );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { Txt } from '@/presentation/components/txt';
 import { RADIUS } from '@/presentation/constants/ui';
@@ -178,7 +178,8 @@ export function TimePicker({ value, onChange, defaultTime = '09:00' }: TimePicke
 /** Columna desplazable del selector de hora; al abrirse se ubica en el valor elegido. */
 function TimeColumn<V extends string>({ options, value, label, onSelect }: { options: readonly V[]; value: V; label: string; onSelect: (v: V) => void }) {
   const ui = useUI();
-  const ref = useRef<ScrollView>(null);
+  // RN 0.88 (Strict TypeScript API): la ref apunta a la instancia, no al componente.
+  const ref = useRef<ScrollViewInstance>(null);
   // Se desplaza una sola vez, al montarse (contentOffset no funciona en la web).
   const centrar = () => ref.current?.scrollTo({ y: Math.max(0, (options.indexOf(value) - 2) * ROW), animated: false });
 

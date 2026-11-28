@@ -7,6 +7,7 @@ import type { User } from '@/domain/auth/auth';
 import type { Materia } from '@/domain/catalogo/materia';
 import type { Certificado, Postulacion } from '@/domain/postulaciones/postulacion';
 import type { ClosureResult, MyAvailabilityBlock, Session, SolicitudInput, Tutor } from '@/domain/sesiones/session';
+import type { SessionAction } from '@/domain/sesiones/session-machine';
 import type { Page } from '@/shared/pagination';
 
 export interface CatalogoRepository {
@@ -23,6 +24,11 @@ export interface TutoresRepository {
 export interface SesionesRepository {
   /** Todas las sesiones del usuario (como estudiante y como tutor). */
   listar(signal?: AbortSignal): Promise<Session[]>;
+  /**
+   * Detalle de una sesión (datos del encuentro, declaraciones y calificaciones) con las acciones que
+   * el backend permite al usuario actual. "reportar" lo decide la app (es de reportes-moderacion).
+   */
+  detalle(id: string, signal?: AbortSignal): Promise<SesionDetalle>;
   solicitar(input: SolicitudInput): Promise<Session>;
   responder(id: string, accept: boolean): Promise<void>;
   cancelar(id: string): Promise<void>;
@@ -30,6 +36,9 @@ export interface SesionesRepository {
   calificar(id: string, puntuacion: number): Promise<void>;
   reportar(session: Session, reason: string, description: string): Promise<void>;
 }
+
+/** Sesión con las acciones que el servidor habilita (sin 'reportar'). */
+export type SesionDetalle = { session: Session; actions: SessionAction[] };
 
 /** Bloque con día y horas locales de Chile ("YYYY-MM-DD", "HH:MM"). */
 export type BloqueHorario = { dia: string; horaInicio: string; horaFin: string };

@@ -90,7 +90,7 @@ export function StudentAgendaList() {
           <AppButton label="Buscar tutores" size="sm" variant="secondary" onPress={() => router.push(ROUTES.buscar)} />
         </Card>
       ) : (
-        activas.map((s) => <SessionCard key={s.id} session={s} onPress={() => open(s.id)} />)
+        activas.map((s, i) => <SessionCard key={s.id} session={s} index={i} onPress={() => open(s.id)} />)
       )}
 
       {recientes.length > 0 ? (
@@ -99,8 +99,8 @@ export function StudentAgendaList() {
             <Txt variant="h2">Historial reciente</Txt>
             <AppButton label="Ver todo" size="sm" variant="ghost" onPress={() => router.push(ROUTES.historial)} />
           </View>
-          {recientes.map((s) => (
-            <SessionCard key={s.id} session={s} onPress={() => open(s.id)} />
+          {recientes.map((s, i) => (
+            <SessionCard key={s.id} session={s} index={i} onPress={() => open(s.id)} />
           ))}
         </>
       ) : null}
@@ -134,7 +134,7 @@ export function TutorAgendaPanel() {
           No tienes solicitudes por responder.
         </Txt>
       ) : (
-        resumen.solicitudes.slice(0, SOLICITUDES_VISIBLES).map((s) => <SessionCard key={s.id} session={s} onPress={() => open(s.id)} />)
+        resumen.solicitudes.slice(0, SOLICITUDES_VISIBLES).map((s, i) => <SessionCard key={s.id} session={s} index={i} onPress={() => open(s.id)} />)
       )}
       {resumen.solicitudes.length > SOLICITUDES_VISIBLES ? (
         <Txt variant="caption" color="muted">
@@ -148,7 +148,7 @@ export function TutorAgendaPanel() {
           Aún no tienes sesiones confirmadas.
         </Txt>
       ) : (
-        agendadas.map((s) => <SessionCard key={s.id} session={s} onPress={() => open(s.id)} />)
+        agendadas.map((s, i) => <SessionCard key={s.id} session={s} index={i} onPress={() => open(s.id)} />)
       )}
 
       {recientes.length > 0 ? (
@@ -157,8 +157,8 @@ export function TutorAgendaPanel() {
             <Txt variant="h2">Historial reciente</Txt>
             <AppButton label="Ver todo" size="sm" variant="ghost" onPress={() => router.push(ROUTES.historial)} />
           </View>
-          {recientes.map((s) => (
-            <SessionCard key={s.id} session={s} onPress={() => open(s.id)} />
+          {recientes.map((s, i) => (
+            <SessionCard key={s.id} session={s} index={i} onPress={() => open(s.id)} />
           ))}
         </>
       ) : null}

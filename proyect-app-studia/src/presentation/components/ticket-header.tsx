@@ -2,12 +2,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { SessionStatus } from '@/domain/sesiones/session';
+import { statusA11yLabel } from '@/presentation/a11y/labels';
 import { Txt } from '@/presentation/components/txt';
 import { STATUS_META } from '@/presentation/constants/session-status';
 import { MaxContentWidth } from '@/presentation/constants/theme';
-import { useTone } from '@/presentation/hooks/use-tone';
+import { TONES } from '@/presentation/constants/tones';
 import { useUI } from '@/presentation/hooks/use-ui';
-import type { SessionStatus } from '@/domain/sesiones/session';
 
 type Props = { title: string; subtitle: string; status: SessionStatus; onBack: () => void };
 
@@ -16,8 +17,9 @@ export function TicketHeader({ title, subtitle, status, onBack }: Props) {
   const ui = useUI();
   const insets = useSafeAreaInsets();
   const meta = STATUS_META[status];
-  // La píldora es blanca: se usa el color de texto del tono (legible sobre blanco).
-  const dot = useTone(meta.tone).fg;
+  // La píldora siempre es blanca: se usa el color del tono *claro*, legible sobre blanco también en modo
+  // oscuro (los tonos oscuros son colores claros y sobre blanco quedaban por debajo de 2.1:1).
+  const dot = TONES.light[meta.tone].fg;
 
   return (
     <LinearGradient colors={[ui.cyan, ui.navy]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.4 }} style={styles.wrap}>
@@ -37,7 +39,7 @@ export function TicketHeader({ title, subtitle, status, onBack }: Props) {
           </Txt>
         </View>
 
-        <View style={styles.pill} accessibilityLabel={`Estado: ${meta.label}`}>
+        <View style={styles.pill} accessible accessibilityRole="text" accessibilityLabel={statusA11yLabel(meta.label)}>
           <View style={[styles.dot, { backgroundColor: dot }]} />
           <Txt variant="caption" style={{ color: dot, fontWeight: '800', letterSpacing: 0.6 }}>
             {meta.label.toUpperCase()}

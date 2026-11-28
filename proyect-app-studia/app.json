@@ -8,9 +8,11 @@
     "scheme": "proyectappstudia",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "cl.uct.studia",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "cl.uct.studia",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,7 +22,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

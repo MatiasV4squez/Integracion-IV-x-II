@@ -49,6 +49,8 @@ export const STORAGE = {
     AUTH_USER: 'auth:user',
     AUTH_LAST_ACTIVITY: 'auth:last-activity',
     PREFERENCES: 'preferences',
+    /** Reportes enviados por usuario: `${REPORTES_ENVIADOS}:${idUsuario}`. */
+    REPORTES_ENVIADOS: 'reportes:enviados',
   },
   /** El token va a SecureStore (NFR16); estas claves solo admiten letras, números, ".", "-" y "_". */
   TOKEN_KEY: 'studia.auth_token',

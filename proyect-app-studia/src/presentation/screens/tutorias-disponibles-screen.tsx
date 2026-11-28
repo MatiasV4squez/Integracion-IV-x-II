@@ -151,8 +151,8 @@ export default function TutoriasDisponiblesScreen({ initialSubject, initialTutor
           ) : tutors.length === 0 ? (
             <EmptyState icon="🌱" title="Sin tutores por ahora" message="Nadie ofrece esta materia todavía. Vuelve a revisar más tarde." />
           ) : (
-            tutors.map((tutor) => (
-              <Card key={tutor.id}>
+            tutors.map((tutor, i) => (
+              <Card key={tutor.id} index={i}>
                 <View style={styles.header}>
                   <Avatar name={tutor.name} size={52} />
                   <View style={styles.headerText}>

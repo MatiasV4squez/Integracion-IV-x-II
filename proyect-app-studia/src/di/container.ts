@@ -110,6 +110,16 @@ export const sessionsStore = createSessionsStore({
   sesiones: useCases.sesiones,
   disponibilidad: useCases.disponibilidad,
   isTutor: () => isTutor(authStore.getState().user),
+  reportesEnviados: {
+    leer: async () => {
+      const id = authStore.getState().user?.id;
+      return id ? storage.getJSON(`${STORAGE.KEYS.REPORTES_ENVIADOS}:${id}`, {}) : {};
+    },
+    guardar: async (reportes) => {
+      const id = authStore.getState().user?.id;
+      if (id) await storage.setJSON(`${STORAGE.KEYS.REPORTES_ENVIADOS}:${id}`, reportes);
+    },
+  },
 });
 
 // Con backend, el login/logout recarga o limpia las sesiones (en la demo no reacciona: son fijas).

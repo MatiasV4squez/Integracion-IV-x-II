@@ -27,7 +27,8 @@ export const UI = {
     border: '#24385A',
     text: '#E8F0FB',
     muted: '#9DB0CC',
-    primary: '#4C8DF0',
+    // #2F6FD2: el texto blanco de los botones llega a 4.86:1 (WCAG AA); el anterior #4C8DF0 daba 3.29:1.
+    primary: '#2F6FD2',
     primaryText: '#8DB8FF',
     primarySoft: '#16305A',
     onPrimary: '#FFFFFF',
@@ -41,6 +42,15 @@ export const UI = {
     band: '#102542',
   },
 } as const;
+
+/** Colores de los avatares (se elige uno según el nombre). Iguales en claro y oscuro. */
+export const AVATAR_PALETTE = [
+  { bg: '#DCEBFF', fg: '#0B4FB3' },
+  { bg: '#E3F6E8', fg: '#17693A' },
+  { bg: '#FFEBD6', fg: '#9A4F06' },
+  { bg: '#F3E5FB', fg: '#7A2A9E' },
+  { bg: '#FDE4E8', fg: '#A4243B' },
+] as const;
 
 export type UIColors = { [K in keyof (typeof UI)['light']]: string };
 

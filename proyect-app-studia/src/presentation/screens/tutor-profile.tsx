@@ -173,7 +173,7 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
       marginBottom: Spacing.sm,
     },
-    avatarText: { color: colors.primary, fontWeight: '800', fontSize: 24 },
+    avatarText: { color: colors.primaryText, fontWeight: '800', fontSize: 24 },
     name: { color: colors.text, fontSize: 20, fontWeight: '800' },
     career: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
     ratingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.sm },

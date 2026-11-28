@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { RADIUS } from '@/presentation/constants/ui';
 import { useUI } from '@/presentation/hooks/use-ui';
+import { AnimatedPressable } from '@/presentation/motion/animated-pressable';
+import { useEnterAnimation } from '@/presentation/motion/fade-in';
+import { usePressScale } from '@/presentation/motion/use-press-scale';
 
 type Props = {
   children: ReactNode;
@@ -11,10 +14,15 @@ type Props = {
   /** Resalta la tarjeta con el color primario (elemento seleccionado). */
   selected?: boolean;
   accessibilityLabel?: string;
+  /** Posición en una lista: la tarjeta entra después de las anteriores. */
+  index?: number;
 };
 
-export function Card({ children, style, onPress, selected = false, accessibilityLabel }: Props) {
+/** Tarjeta del rediseño. Aparece con una animación suave y, si es presionable, se hunde levemente al tocarla. */
+export function Card({ children, style, onPress, selected = false, accessibilityLabel, index }: Props) {
   const ui = useUI();
+  const enter = useEnterAnimation(index);
+  const press = usePressScale();
   const base: ViewStyle = {
     backgroundColor: ui.surface,
     borderColor: selected ? ui.primary : ui.border,
@@ -22,16 +30,19 @@ export function Card({ children, style, onPress, selected = false, accessibility
     boxShadow: ui.shadow,
   };
 
-  if (!onPress) return <View style={[styles.card, base, style]}>{children}</View>;
+  if (!onPress) return <Animated.View style={[styles.card, base, style, enter]}>{children}</Animated.View>;
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, base, { opacity: pressed ? 0.92 : 1 }, style]}>
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      // La escala y la entrada se combinan en una sola transformación.
+      style={[styles.card, base, style, { opacity: enter.opacity, transform: [...enter.transform, ...press.scaleStyle.transform] }]}>
       {children}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

@@ -81,8 +81,8 @@ function MisTutoriasApi() {
       {misSesiones.data && sessions.length === 0 ? (
         <EmptyState icon="🗓️" title="Aún no tienes tutorías" message="Cuando un estudiante reserve uno de tus horarios, la solicitud aparecerá aquí." />
       ) : null}
-      {sessions.map((session) => (
-        <SessionCard key={session.id} session={session} onPress={() => open(session.id)} />
+      {sessions.map((session, i) => (
+        <SessionCard key={session.id} session={session} index={i} onPress={() => open(session.id)} />
       ))}
     </ScrollView>
   );

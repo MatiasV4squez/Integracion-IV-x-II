@@ -168,7 +168,7 @@ export default function MiHistorialScreen({ role }: { role: UserRole }) {
           {...keyboardScrollProps}
           ListHeaderComponent={header}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          renderItem={({ item }) => <HistoryCard session={item} role={role} onPress={() => openDetail(item.id)} onRespond={respond} />}
+          renderItem={({ item, index }) => <HistoryCard session={item} role={role} index={index} onPress={() => openDetail(item.id)} onRespond={respond} />}
           ListEmptyComponent={
             misSesiones.isLoading ? (
               <LoadingState message="Cargando tus tutorías…" />
@@ -198,9 +198,11 @@ function HistoryCard({
   role,
   onPress,
   onRespond,
+  index,
 }: {
   session: Session;
   role: UserRole;
+  index: number;
   onPress: () => void;
   onRespond: (id: string, accept: boolean) => void;
 }) {
@@ -211,7 +213,7 @@ function HistoryCard({
 
   // Con botones adentro la tarjeta no es presionable (en la web un botón no puede ir dentro de otro).
   return (
-    <Card onPress={responder || declarar ? undefined : onPress} accessibilityLabel={`Tutoría de ${session.subject.name} con ${persona}`}>
+    <Card index={index} onPress={responder || declarar ? undefined : onPress} accessibilityLabel={`Tutoría de ${session.subject.name} con ${persona}`}>
       <View style={styles.row}>
         <Avatar name={persona} size={44} />
         <View style={styles.flex}>

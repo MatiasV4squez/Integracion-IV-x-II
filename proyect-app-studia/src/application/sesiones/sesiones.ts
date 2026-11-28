@@ -21,6 +21,7 @@ export const filtrarSesiones = (sessions: Session[], { role, status }: SesionesF
 export function createSesionesUseCases(deps: { sesiones: SesionesRepository }) {
   return {
     listar: (signal?: AbortSignal) => deps.sesiones.listar(signal),
+    detalle: (id: string, signal?: AbortSignal) => deps.sesiones.detalle(id, signal),
     solicitar: (input: SolicitudInput) => run(() => deps.sesiones.solicitar(input), 'No se pudo enviar la solicitud.'),
     responder: (id: string, accept: boolean) => run(() => deps.sesiones.responder(id, accept), 'No se pudo responder la solicitud.'),
     cancelar: (id: string) => run(() => deps.sesiones.cancelar(id), 'No se pudo cancelar la sesión.'),
