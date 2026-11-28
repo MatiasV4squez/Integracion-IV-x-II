@@ -20,8 +20,8 @@ import { joinDetails } from '@/shared/format';
 
 const ACTIVE_STATUSES = ['pendiente', 'confirmada', 'pendiente_cierre'];
 
-/** Perfil del Tutee: el usuario de la sesión, con sus datos académicos y su historial como Tutee. */
-export default function TuteeProfileScreen() {
+/** Perfil PROPIO del Tutee (pestaña "Perfil" en modo tutee): el usuario de la sesión, con sus datos académicos y su historial como Tutee. */
+export default function MiPerfilTuteeScreen() {
   const ui = useUI();
   const router = useRouter();
   const { logout, user } = useAuth();

@@ -30,8 +30,8 @@ type Tab = 'resumen' | 'resenas' | 'horarios' | 'historial';
 
 type Props = { tutorId: string; subjectCode?: string };
 
-/** Perfil público de un Tutor: resumen, reseñas, horarios con cupos e historial. */
-export default function TutorPerfilScreen({ tutorId, subjectCode }: Props) {
+/** Perfil PÚBLICO de un Tutor (lo ve un Tutee desde la búsqueda): resumen, reseñas, horarios con cupos e historial. El perfil propio es `mi-perfil-tutor-screen`. */
+export default function PerfilPublicoTutorScreen({ tutorId, subjectCode }: Props) {
   const router = useRouter();
   const ui = useUI();
   const success = useTone('success');

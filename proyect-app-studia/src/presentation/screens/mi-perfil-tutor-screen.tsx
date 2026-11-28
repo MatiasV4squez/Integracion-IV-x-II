@@ -35,7 +35,8 @@ function useTutorData() {
   }, [sessions, myAvailability, perfil]);
 }
 
-export default function TutorProfileScreen() {
+/** Perfil PROPIO del Tutor (pestaña "Perfil" en modo tutor): estadísticas, disponibilidad, postulaciones y cuenta. El perfil público es `perfil-publico-tutor-screen`. */
+export default function MiPerfilTutorScreen() {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();

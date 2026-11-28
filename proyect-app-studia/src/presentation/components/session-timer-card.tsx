@@ -14,7 +14,7 @@ type TimerView = { title: string; main: string; sub: string; fraction: number; l
 
 const levelOf = (fraction: number): Level => (fraction > 0.5 ? 'ok' : fraction > 0.2 ? 'mid' : 'low');
 
-/** Calcula qué mostrar según el estado: plazo de respuesta, cuenta regresiva al inicio o tiempo restante de la sesión. */
+/** Calcula qué mostrar según el estado: plazo de respuesta o tiempo restante de la sesión en curso. */
 export function computeTimer(session: Session, effectiveNowMs: number): TimerView | null {
   const start = Date.parse(session.startsAt);
   const end = Date.parse(session.endsAt);
@@ -36,17 +36,8 @@ export function computeTimer(session: Session, effectiveNowMs: number): TimerVie
   }
 
   if (session.status === 'confirmada') {
-    if (effectiveNowMs < start) {
-      const remaining = start - effectiveNowMs;
-      return {
-        title: 'COMIENZA EN',
-        ...formatCountdown(remaining),
-        fraction: start > created ? remaining / (start - created) : 0,
-        level: 'ok',
-        label: 'Sesión programada',
-        hint: `Empieza el ${formatDateTime(session.startsAt)}`,
-      };
-    }
+    // Antes del inicio no hay cuenta regresiva: el horario va en el aviso de la sesión y en un recordatorio.
+    if (effectiveNowMs < start) return null;
     if (effectiveNowMs < end) {
       const remaining = end - effectiveNowMs;
       const fraction = remaining / (end - start);

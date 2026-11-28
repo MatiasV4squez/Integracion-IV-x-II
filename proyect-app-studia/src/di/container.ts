@@ -6,6 +6,7 @@
 import { createAuthService } from '@/application/auth/auth-service';
 import { createCatalogService } from '@/application/catalogo/catalog-service';
 import { createDisponibilidadUseCases } from '@/application/disponibilidad/disponibilidad';
+import { createNotificacionesService } from '@/application/notificaciones/notificaciones';
 import { createPerfilUseCases } from '@/application/perfil/perfil';
 import type { TokenStorage } from '@/application/ports/storage';
 import { createPostulacionesUseCases } from '@/application/postulaciones/postulaciones';
@@ -32,6 +33,7 @@ import { createHttpPostulacionesRepository } from '@/infrastructure/http/postula
 import { createHttpSesionesRepository } from '@/infrastructure/http/sesiones-api';
 import { createHttpTutoresRepository } from '@/infrastructure/http/tutores-api';
 import { createHttpUsuariosRepository } from '@/infrastructure/http/usuarios-auth-api';
+import { expoNotifier } from '@/infrastructure/notifications/expo-notifier';
 import { asyncStorageAdapter } from '@/infrastructure/storage/async-storage';
 import { secureStoreAdapter } from '@/infrastructure/storage/secure-store';
 import { createStorageService } from '@/infrastructure/storage/storage-service';
@@ -100,6 +102,9 @@ export const useCases = {
   // Pantalla de demostración de "Mis tutorías" (sin backend todavía).
   misTutorias: createMisTutoriasUseCases({ misTutorias: createDemoMisTutoriasRepository() }),
 };
+
+// Avisos locales del dispositivo (recordatorio de tutorías y cambios de estado de las sesiones).
+export const notificaciones = createNotificacionesService({ notifier: expoNotifier });
 
 // --- Estado global (presentación) ---
 export const authStore = createAuthStore(authService);

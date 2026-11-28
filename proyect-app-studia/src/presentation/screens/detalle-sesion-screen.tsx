@@ -4,17 +4,19 @@ import { StyleSheet, View } from 'react-native';
 
 import { isApiEnabled, useCases } from '@/di/container';
 import { AppButton } from '@/presentation/components/app-button';
-import { AttendanceCard } from '@/presentation/components/attendance-card';
+import { AttendanceCard, type ScanOutcome } from '@/presentation/components/attendance-card';
 import { Avatar } from '@/presentation/components/avatar';
 import { Card } from '@/presentation/components/card';
+import { DeclareResultSection } from '@/presentation/components/detalle-sesion/declare-result-section';
+import { DemoPanel } from '@/presentation/components/detalle-sesion/demo-panel';
+import { MaterialsSection } from '@/presentation/components/detalle-sesion/materials-section';
+import { RateSessionCard } from '@/presentation/components/detalle-sesion/rate-session-card';
+import { ReportSection } from '@/presentation/components/detalle-sesion/report-section';
 import { EmptyState } from '@/presentation/components/empty-state';
-import { FilterChip } from '@/presentation/components/filter-chip';
-import { MATERIAL_KINDS, MaterialItem } from '@/presentation/components/material-item';
+import { MATERIAL_KINDS } from '@/presentation/components/material-item';
 import { NoticeBanner } from '@/presentation/components/notice-banner';
-import { RatingStars } from '@/presentation/components/rating-stars';
 import { ScreenContainer } from '@/presentation/components/screen-container';
 import { SessionTimerCard } from '@/presentation/components/session-timer-card';
-import { TextField } from '@/presentation/components/text-field';
 import { TicketCard } from '@/presentation/components/ticket-card';
 import { TicketHeader } from '@/presentation/components/ticket-header';
 import { Txt } from '@/presentation/components/txt';
@@ -25,20 +27,15 @@ import { useUI } from '@/presentation/hooks/use-ui';
 import { useSessions } from '@/presentation/hooks/use-sessions';
 import { ROUTES } from '@/presentation/navigation/access';
 import type { RemoteResult } from '@/presentation/state/sessions-store';
+import { scanCounterpartQr } from '@/domain/sesiones/attendance-qr';
 import type { ClosureResult, MaterialKind, Session } from '@/domain/sesiones/session';
 import { formatDateTime, formatDayLong, formatTime, plural } from '@/shared/format';
 import {
   addMaterial,
-  adminResolve,
   cancelSession,
   checkIn,
-  closureTimeout,
   CLOSURE_TIMEOUT_HOURS,
-  counterpartCheckIn,
-  counterpartDeclares,
   declareResult,
-  endSession,
-  expireRequest,
   getAvailableActions,
   getCheckInPhase,
   hasReachedConfirmed,
@@ -46,20 +43,11 @@ import {
   reportSession,
   requestExpiresAt,
   respondToRequest,
-  startSessionNow,
   type FlowResult,
   type SessionAction,
 } from '@/domain/sesiones/session-machine';
 
 type Props = { sessionId?: string };
-
-const RESULTS: { key: ClosureResult; label: string }[] = [
-  { key: 'completada', label: 'La sesión se realizó' },
-  { key: 'no_realizada', label: 'La sesión no se realizó' },
-  { key: 'inasistencia', label: 'Hubo inasistencia' },
-];
-
-const REPORT_REASONS = ['Falta de respeto', 'Impuntualidad o inasistencia', 'Contenido inapropiado', 'Otro'];
 
 /** CU-09 / CU-10 / CU-11: detalle de sesión con contenido, materiales, acciones por estado y panel de demo. */
 export default function DetalleSesionScreen({ sessionId }: Props) {
@@ -81,34 +69,19 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
   const session = listed && remoteDetail ? { ...listed, ...remoteDetail.session, report: listed.report } : listed;
 
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [rating, setRating] = useState(0);
-  const [comment, setComment] = useState('');
-  const [showMaterialForm, setShowMaterialForm] = useState(false);
-  const [materialKind, setMaterialKind] = useState<MaterialKind>('guia');
-  const [materialTitle, setMaterialTitle] = useState('');
-  const [showReport, setShowReport] = useState(false);
-  const [reason, setReason] = useState<string | null>(null);
-  const [description, setDescription] = useState('');
-  const [showDemo, setShowDemo] = useState(false);
 
   const viewedId = listed?.id;
   useEffect(() => {
     if (viewedId) setLastViewed(viewedId);
   }, [viewedId, setLastViewed]);
 
-  // Al cambiar de sesión se limpian los formularios (sincronizado durante el
-  // render, no en un efecto, siguiendo el patrón de React para "adjusting
-  // state when a prop changes").
-  const [formsSessionId, setFormsSessionId] = useState(session?.id);
-  if (session?.id !== formsSessionId) {
-    setFormsSessionId(session?.id);
+  // Al cambiar de sesión se limpia el aviso (sincronizado durante el render, no en un efecto, siguiendo el
+  // patrón de React para "adjusting state when a prop changes"). Los formularios de los componentes hijos
+  // se reinician solos porque reciben `key={session.id}`.
+  const [feedbackSessionId, setFeedbackSessionId] = useState(session?.id);
+  if (session?.id !== feedbackSessionId) {
+    setFeedbackSessionId(session?.id);
     setFeedback(null);
-    setRating(0);
-    setComment('');
-    setShowMaterialForm(false);
-    setShowReport(false);
-    setReason(null);
-    setDescription('');
   }
 
   if (!session) {
@@ -155,50 +128,41 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
     return res.ok;
   };
 
-  const submitRating = async () => {
-    if (
-      await perform(
-        (s) => rateSession(s, id, rating, comment),
-        () => remote.rate(id, rating),
-        '¡Gracias! Tu calificación quedó registrada y no se puede editar.',
-      )
-    ) {
-      setRating(0);
-      setComment('');
-    }
-  };
+  const submitRating = (rating: number, comment: string) =>
+    perform(
+      (st) => rateSession(st, id, rating, comment),
+      () => remote.rate(id, rating),
+      '¡Gracias! Tu calificación quedó registrada y no se puede editar.',
+    );
 
-  const submitReport = async () => {
-    if (
-      await perform(
-        (s) => reportSession(s, id, reason ?? '', description),
-        () => remote.report(session, reason ?? '', description),
-        'Reporte enviado. Quedó Pendiente de revisión por un administrador.',
-      )
-    ) {
-      setShowReport(false);
-      setReason(null);
-      setDescription('');
-    }
-  };
+  const submitReport = (reason: string, description: string) =>
+    perform(
+      (st) => reportSession(st, id, reason, description),
+      () => remote.report(session, reason, description),
+      'Reporte enviado. Quedó Pendiente de revisión por un administrador.',
+    );
 
-  const submitMaterial = () => {
-    const kindLabel = MATERIAL_KINDS.find((k) => k.key === materialKind)?.label ?? 'Material';
-    const ok = act(
-      (s) =>
-        addMaterial(s, id, {
+  const submitMaterial = (kind: MaterialKind, title: string) => {
+    const kindLabel = MATERIAL_KINDS.find((k) => k.key === kind)?.label ?? 'Material';
+    return act(
+      (st) =>
+        addMaterial(st, id, {
           id: `${id}-m${session.materials.length + 1}`,
-          title: materialTitle || `${kindLabel} ${session.materials.length + 1}`,
-          kind: materialKind,
+          title: title || `${kindLabel} ${session.materials.length + 1}`,
+          kind,
           meta: 'PDF · demo',
           uploadedBy: user?.name ?? '',
         }),
       'Material subido a la sesión.',
     );
-    if (ok) {
-      setMaterialTitle('');
-      setShowMaterialForm(false);
-    }
+  };
+
+  /** El usuario escaneó el QR de la contraparte: se registra la asistencia de ambos. */
+  const scanQr = (raw: string): ScanOutcome => {
+    const res = run((st) => scanCounterpartQr(st, id, raw));
+    return res.ok
+      ? { ok: true, text: 'QR leído: la asistencia de ambos quedó registrada.' }
+      : { ok: false, text: res.error };
   };
 
   const canUpload = ['confirmada', 'pendiente_cierre', 'completada'].includes(session.status);
@@ -208,7 +172,8 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
   const notice = getNotice(session, mine, theirs);
   const phase = getCheckInPhase(session.startsAt, session.endsAt, now);
   const showQr = ['confirmada', 'pendiente_cierre', 'completada'].includes(session.status);
-  const showTimer = session.status === 'pendiente' || session.status === 'confirmada';
+  // Confirmada: el reloj aparece recién cuando la sesión empieza (antes basta el horario y el recordatorio).
+  const showTimer = session.status === 'pendiente' || (session.status === 'confirmada' && Date.parse(now) >= Date.parse(session.startsAt));
   const goBack = () => (router.canGoBack() ? router.back() : router.navigate(ROUTES.historial));
 
   return (
@@ -241,6 +206,7 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
             session={session}
             phase={phase}
             onCheckIn={() => act((st) => checkIn(st, id), '¡Asistencia registrada! Quedó respaldada con el QR de la sesión.')}
+            onScan={scanQr}
           />
         ) : null}
 
@@ -278,38 +244,14 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
               />
             ) : null}
             {has('declarar_resultado') ? (
-              <>
-                <Txt variant="small" color="muted">
-                  ¿Cómo resultó la sesión?
-                </Txt>
-                {RESULTS.map((r) => (
-                  <AppButton
-                    key={r.key}
-                    label={r.label}
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => perform((s) => declareResult(s, id, r.key), () => remote.declare(session, r.key), `Declaraste: ${STATUS_META[r.key].label}.`)}
-                  />
-                ))}
-              </>
+              <DeclareResultSection
+                busy={busy}
+                onDeclare={(result: ClosureResult) =>
+                  perform((st) => declareResult(st, id, result), () => remote.declare(session, result), `Declaraste: ${STATUS_META[result].label}.`)
+                }
+              />
             ) : null}
-            {has('reportar') ? (
-              <>
-                <AppButton label={showReport ? 'Cancelar reporte' : 'Reportar usuario'} variant="danger" onPress={() => setShowReport((v) => !v)} />
-                {showReport ? (
-                  <View style={[styles.form, { backgroundColor: ui.surfaceAlt }]}>
-                    <Txt variant="label">Motivo</Txt>
-                    <View style={styles.wrapRow}>
-                      {REPORT_REASONS.map((r) => (
-                        <FilterChip key={r} label={r} selected={reason === r} onPress={() => setReason(r)} />
-                      ))}
-                    </View>
-                    <TextField placeholder="Describe lo ocurrido" value={description} onChangeText={setDescription} multiline />
-                    <AppButton label="Enviar reporte" variant="danger" disabled={busy || !reason || !description.trim()} onPress={submitReport} />
-                  </View>
-                ) : null}
-              </>
-            ) : null}
+            {has('reportar') ? <ReportSection key={id} busy={busy} onSubmit={submitReport} /> : null}
           </Card>
         ) : null}
 
@@ -357,69 +299,17 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
             </Txt>
           ) : null}
 
-          <View style={[styles.divider, { backgroundColor: ui.border }]} />
-          <View style={styles.between}>
-            <Txt variant="label">Guías y ejercicios ({session.materials.length})</Txt>
-            {canUpload ? (
-              <AppButton label={showMaterialForm ? 'Cancelar' : '+ Subir'} size="sm" variant="secondary" onPress={() => setShowMaterialForm((v) => !v)} />
-            ) : null}
-          </View>
-
-          {showMaterialForm ? (
-            <View style={[styles.form, { backgroundColor: ui.surfaceAlt }]}>
-              <View style={styles.wrapRow}>
-                {MATERIAL_KINDS.map((k) => (
-                  <FilterChip key={k.key} label={`${k.icon} ${k.label}`} selected={materialKind === k.key} onPress={() => setMaterialKind(k.key)} />
-                ))}
-              </View>
-              <TextField placeholder="Título (ej: Guía 4: Derivadas)" value={materialTitle} onChangeText={setMaterialTitle} />
-              <AppButton label="Adjuntar (simulado)" onPress={submitMaterial} />
-            </View>
-          ) : null}
-
-          {session.materials.length > 0 ? (
-            session.materials.map((m) => (
-              <MaterialItem key={m.id} material={m} onPress={() => setFeedback({ ok: true, text: `Abriendo “${m.title}” (demo, sin archivo real).` })} />
-            ))
-          ) : (
-            <Txt variant="small" color="muted">
-              {canUpload ? 'Todavía no se han subido guías ni ejercicios.' : 'Se podrá subir material cuando la sesión esté confirmada.'}
-            </Txt>
-          )}
+          <MaterialsSection
+            key={id}
+            materials={session.materials}
+            canUpload={canUpload}
+            onUpload={submitMaterial}
+            onOpen={(m) => setFeedback({ ok: true, text: `Abriendo “${m.title}” (demo, sin archivo real).` })}
+          />
         </Card>
 
         {/* Calificación */}
-        {session.status === 'completada' ? (
-          <Card>
-            <Txt variant="h3">Calificaciones</Txt>
-            <View style={styles.between}>
-              <Txt variant="small" color="muted">
-                Recibida
-              </Txt>
-              {session.receivedRating ? <RatingStars value={session.receivedRating} size={18} /> : <Txt variant="small">Pendiente</Txt>}
-            </View>
-            <View style={styles.between}>
-              <Txt variant="small" color="muted">
-                Tu calificación
-              </Txt>
-              {session.myRating ? <RatingStars value={session.myRating} size={18} /> : <Txt variant="small">Sin calificar</Txt>}
-            </View>
-            {session.myComment ? (
-              <Txt variant="small" color="muted">
-                “{session.myComment}”
-              </Txt>
-            ) : null}
-
-            {has('calificar') ? (
-              <View style={[styles.form, { backgroundColor: ui.surfaceAlt }]}>
-                <Txt variant="label">Califica esta sesión (1 a 5)</Txt>
-                <RatingStars value={rating} onChange={setRating} size={34} />
-                <TextField placeholder="Comentario (opcional)" value={comment} onChangeText={setComment} multiline />
-                <AppButton label="Enviar calificación" disabled={busy || rating === 0} onPress={submitRating} />
-              </View>
-            ) : null}
-          </Card>
-        ) : null}
+        <RateSessionCard key={id} session={session} canRate={has('calificar')} busy={busy} onSubmit={submitRating} />
 
         {/* Historial de estados */}
         <Card>
@@ -463,115 +353,7 @@ export default function DetalleSesionScreen({ sessionId }: Props) {
         )}
 
         {/* Panel de demostración: simula lo que haría el backend / la contraparte (solo sin API) */}
-        {api ? null : (
-          <Card>
-            <View style={styles.between}>
-              <View style={styles.flex}>
-                <Txt variant="h3">🧪 Panel de demostración</Txt>
-                <Txt variant="caption" color="muted">
-                  Simula eventos del backend para probar el flujo completo. Se quita al conectar la API.
-                </Txt>
-              </View>
-              <AppButton label={showDemo ? 'Ocultar' : 'Mostrar'} size="sm" variant="secondary" onPress={() => setShowDemo((v) => !v)} />
-            </View>
-            {showDemo ? (
-              <View style={styles.gap8}>
-                {session.status === 'pendiente' ? (
-                  <>
-                    {iAmTutee ? (
-                      <>
-                        <AppButton
-                          label="El tutor acepta la solicitud"
-                          variant="secondary"
-                          onPress={() => act((s) => respondToRequest(s, id, true), 'Simulado: el tutor aceptó.')}
-                        />
-                        <AppButton
-                          label="El tutor rechaza la solicitud"
-                          variant="secondary"
-                          onPress={() => act((s) => respondToRequest(s, id, false), 'Simulado: el tutor rechazó.')}
-                        />
-                      </>
-                    ) : null}
-                    <AppButton
-                      label={`Pasan ${24} h sin respuesta (expira)`}
-                      variant="secondary"
-                      onPress={() => act((s) => expireRequest(s, id), 'Simulado: la solicitud expiró y el cupo se liberó.')}
-                    />
-                  </>
-                ) : null}
-                {session.status === 'confirmada' ? (
-                  <>
-                    <AppButton
-                      label="Inicia el horario de la sesión (habilita el check-in)"
-                      variant="secondary"
-                      onPress={() => act((s) => startSessionNow(s, id), 'Simulado: la sesión comenzó. Ya puedes registrar tu asistencia.')}
-                    />
-                    <AppButton
-                      label="La contraparte escanea el QR"
-                      variant="secondary"
-                      onPress={() => act((s) => counterpartCheckIn(s, id), 'Simulado: la contraparte registró su asistencia.')}
-                    />
-                    <AppButton
-                      label="Termina el horario de la sesión"
-                      variant="secondary"
-                      onPress={() => act((s) => endSession(s, id), 'Simulado: la sesión pasó a Pendiente de cierre.')}
-                    />
-                  </>
-                ) : null}
-                {session.status === 'pendiente_cierre' ? (
-                  <>
-                    {!theirs ? (
-                      mine ? (
-                        <>
-                          <AppButton
-                            label="La contraparte declara lo mismo"
-                            variant="secondary"
-                            onPress={() => act((s) => counterpartDeclares(s, id, mine), 'Simulado: coinciden las declaraciones.')}
-                          />
-                          <AppButton
-                            label="La contraparte declara algo distinto"
-                            variant="secondary"
-                            onPress={() =>
-                              act(
-                                (s) => counterpartDeclares(s, id, mine === 'completada' ? 'inasistencia' : 'completada'),
-                                'Simulado: declaraciones contradictorias.',
-                              )
-                            }
-                          />
-                        </>
-                      ) : (
-                        <AppButton
-                          label="La contraparte declara “Completada”"
-                          variant="secondary"
-                          onPress={() => act((s) => counterpartDeclares(s, id, 'completada'), 'Simulado: la contraparte declaró Completada.')}
-                        />
-                      )
-                    ) : null}
-                    {mine || theirs ? (
-                      <AppButton
-                        label={`Pasan ${CLOSURE_TIMEOUT_HOURS} h sin respuesta`}
-                        variant="secondary"
-                        onPress={() => act((s) => closureTimeout(s, id), 'Simulado: se aceptó provisionalmente la primera declaración.')}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-                {session.status === 'en_conflicto' ? (
-                  <AppButton
-                    label="El administrador resuelve: Completada"
-                    variant="secondary"
-                    onPress={() => act((s) => adminResolve(s, id, 'completada'), 'Simulado: el administrador resolvió el conflicto.')}
-                  />
-                ) : null}
-                {['completada', 'cancelada', 'rechazada', 'expirada', 'no_realizada', 'inasistencia'].includes(session.status) ? (
-                  <Txt variant="small" color="muted">
-                    Este es un estado final: no admite más transiciones (BR02).
-                  </Txt>
-                ) : null}
-              </View>
-            ) : null}
-          </Card>
-        )}
+        {api ? null : <DemoPanel key={id} session={session} act={act} />}
       </ScreenContainer>
     </View>
   );
@@ -590,7 +372,10 @@ function getNotice(session: Session, mine?: ClosureResult, theirs?: ClosureResul
       };
     }
     case 'confirmada':
-      return { tone: 'info' as const, message: 'Horario reservado. Puedes cancelar hasta la hora de inicio.' };
+      return {
+        tone: 'info' as const,
+        message: `Tutoría confirmada para el ${formatDateTime(session.startsAt)}. Te enviaremos un recordatorio antes de que empiece. Puedes cancelar hasta la hora de inicio.`,
+      };
     case 'pendiente_cierre':
       if (mine) {
         return {
@@ -650,16 +435,10 @@ function Person({ name, role, extra, action }: { name: string; role: string; ext
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  topic: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  divider: { height: 1, marginVertical: 4 },
   infoRow: { flexDirection: 'row', gap: 12 },
   infoLabel: { width: 76 },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   gap2: { gap: 2 },
-  gap8: { gap: 8 },
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  form: { padding: 12, borderRadius: 14, gap: 10 },
   timelineRow: { flexDirection: 'row', gap: 12 },
   rail: { alignItems: 'center', width: 12 },
   dot: { width: 12, height: 12, borderRadius: 6, marginTop: 4 },

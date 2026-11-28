@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/presentation/hooks/use-auth';
+import { useNotificaciones } from '@/presentation/hooks/use-notificaciones';
 import { usePreferences } from '@/presentation/hooks/use-preferences';
 import { useUI } from '@/presentation/hooks/use-ui';
 import { canAccess } from '@/presentation/navigation/access';
@@ -59,6 +60,7 @@ function RootNavigator() {
     headerShadowVisible: true,
   };
   useSessionActivity();
+  useNotificaciones();
 
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>

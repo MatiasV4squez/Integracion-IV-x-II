@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from
 
 import { Txt } from '@/presentation/components/txt';
 import { RADIUS } from '@/presentation/constants/ui';
+import { useColorScheme } from '@/presentation/hooks/use-color-scheme';
 import { useTone } from '@/presentation/hooks/use-tone';
 import { useUI } from '@/presentation/hooks/use-ui';
 import { addMonths, compareMonths, HOURS_12, MINUTES_60, MONTH_NAMES, monthGrid, PERIODS, to12h, to24h, WEEKDAY_INITIALS, yearMonthOf, type Hora12 } from '@/domain/disponibilidad/calendar';
@@ -178,13 +179,29 @@ export function TimePicker({ value, onChange, defaultTime = '09:00' }: TimePicke
 /** Columna desplazable del selector de hora; al abrirse se ubica en el valor elegido. */
 function TimeColumn<V extends string>({ options, value, label, onSelect }: { options: readonly V[]; value: V; label: string; onSelect: (v: V) => void }) {
   const ui = useUI();
+  const scheme = useColorScheme();
   // RN 0.88 (Strict TypeScript API): la ref apunta a la instancia, no al componente.
   const ref = useRef<ScrollViewInstance>(null);
   // Se desplaza una sola vez, al montarse (contentOffset no funciona en la web).
-  const centrar = () => ref.current?.scrollTo({ y: Math.max(0, (options.indexOf(value) - 2) * ROW), animated: false });
+  const centrar = () => {
+    ref.current?.scrollTo({ y: Math.max(0, (options.indexOf(value) - 2) * ROW), animated: false });
+    // iOS oculta la barra hasta que se toca la lista: se muestra un instante para que se note que se desliza.
+    ref.current?.flashScrollIndicators();
+  };
 
   return (
-    <ScrollView ref={ref} onLayout={centrar} style={[styles.column, { height: ROW * VISIBLE_ROWS }]} showsVerticalScrollIndicator={false} accessibilityLabel={label}>
+    <ScrollView
+      ref={ref}
+      onLayout={centrar}
+      style={[styles.column, { height: ROW * VISIBLE_ROWS }]}
+      // Esta lista va dentro del ScrollView de la pantalla: en Android, sin `nestedScrollEnabled` el gesto
+      // lo toma la pantalla y los números parecen congelados.
+      nestedScrollEnabled
+      // Barra lateral siempre visible (Android) o clara y oscura según el tema (iOS).
+      showsVerticalScrollIndicator
+      persistentScrollbar
+      indicatorStyle={scheme === 'dark' ? 'white' : 'black'}
+      accessibilityLabel={label}>
       {options.map((option) => {
         const selected = option === value;
         return (
