@@ -298,6 +298,7 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
         new ConfigService({
           JWT_SECRET: secret,
           // Evita usar receptores reales definidos en el .env del desarrollador.
+          MATERIAS_TUTORES_URL: '',
           REPORTES_MODERACION_URL: '',
           MODERACION_INTEGRACION_SECRET: '',
         }),
@@ -2324,5 +2325,50 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
       await admin.query(`SET search_path TO "${schema}", public`);
       await admin.query(`DROP SCHEMA "${guarded}" CASCADE`);
     }
+  });
+});
+
+describe('Fechas de PostgreSQL en UTC con PrismaService', () => {
+  let prisma: PrismaService;
+  let opcionesOriginales: string | undefined;
+
+  beforeAll(async () => {
+    loadEnv({ quiet: true });
+    opcionesOriginales = process.env.PGOPTIONS;
+    process.env.PGOPTIONS = '-c timezone=America/Santiago';
+    prisma = new PrismaService(
+      new ConfigService({
+        databaseUrl: process.env.TEST_DATABASE_URL ?? getDatabaseUrl(process.env),
+      }),
+    );
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    try {
+      await prisma?.$disconnect();
+    } finally {
+      if (opcionesOriginales === undefined) delete process.env.PGOPTIONS;
+      else process.env.PGOPTIONS = opcionesOriginales;
+    }
+  });
+
+  it.each([
+    ['2026-11-28T22:10:00-03:00', '2026-11-29T01:10:00.000Z'],
+    ['2026-07-15T22:10:00-04:00', '2026-07-16T02:10:00.000Z'],
+  ])('conserva el instante de %s al leerlo con Prisma', async (entrada, esperado) => {
+    const [fila] = await prisma.$queryRaw<Array<{ instante: Date }>>`
+      SELECT ${entrada}::timestamptz AS instante
+    `;
+
+    expect(fila.instante.toISOString()).toBe(esperado);
+  });
+
+  it('abre las conexiones en UTC aunque el cliente tenga otra zona por defecto', async () => {
+    const [fila] = await prisma.$queryRaw<Array<{ zona: string }>>`
+      SELECT current_setting('TimeZone') AS zona
+    `;
+
+    expect(fila.zona).toBe('UTC');
   });
 });
