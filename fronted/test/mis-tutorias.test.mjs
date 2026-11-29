@@ -289,13 +289,14 @@ test('no crea enlaces ejecutables ni interpreta el texto de participantes como H
   }
 })
 
-test('unifica el acceso en Mi panel para ambos roles dentro del desplegable', async () => {
-  const { MenuUsuario } = await vite.ssrLoadModule('/src/shared/layout/MenuUsuario.tsx')
+test('unifica el acceso en Mi panel para ambos roles en el header', async () => {
+  const { Encabezado } = await vite.ssrLoadModule('/src/shared/layout/Encabezado.tsx')
   for (const [rol, etiqueta] of [['ESTUDIANTE', 'Estudiante'], ['TUTOR', 'Tutor']]) {
     const enlaces = navegacion.obtenerNavegacion([rol])
-    const html = render(MenuUsuario, { usuario: { etiqueta: 'Camila', rol: etiqueta } })
+    const html = render(Encabezado, { enlaces, usuario: { etiqueta: 'Camila', rol: etiqueta } })
+    const principal = html.match(/<nav[^>]*aria-label="Navegación principal"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
     assert.equal((html.match(/>Mi panel<\/a>/g) ?? []).length, 1)
-    assert.ok(!enlaces.some((enlace) => enlace.etiqueta === 'Mi panel'))
+    assert.equal((principal.match(/>Mi panel<\/a>/g) ?? []).length, 1)
     assert.ok(!enlaces.some((enlace) => enlace.destino === '/mis-tutorias'))
   }
 })
