@@ -60,6 +60,7 @@ test('la navegación pública usa rutas existentes y marca solamente el destino 
   const html = renderizar(createElement(Encabezado, { enlaces: configuracion.obtenerNavegacion() }), '/materias')
   assert.match(html, /href="\/tutores"/)
   assert.match(html, /href="\/registro"/)
+  assert.doesNotMatch(html, /Mi panel/)
   assert.match(html, /aria-current="page"[^>]*href="\/materias"/)
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1)
   assert.match(html, /aria-expanded="false"/)
@@ -83,7 +84,12 @@ test('configura menús por rol sin inventar identidad ni alterar los permisos de
       usuario: configuracion.obtenerUsuarioEncabezado({ ...sesion, roles }), selectorRol,
     }))
     const principal = cabecera.match(/<nav[^>]*aria-label="Navegación principal"[^>]*>([\s\S]*?)<\/nav>/)[1]
-    assert.doesNotMatch(principal, /Mi perfil|Mi panel|Solicitudes|Postulaciones|Ser tutor/)
+    assert.doesNotMatch(principal, /Mi perfil|Solicitudes|Postulaciones|Ser tutor/)
+    const destinoPanel = roles.includes('TUTOR') ? '/panel?vista=historial&amp;rol=TUTOR' : '/panel'
+    const enlacePanel = principal.match(/<a\b[^>]*>Mi panel<\/a>/)[0]
+    assert.ok(enlacePanel.includes('href="' + destinoPanel + '"'))
+    const desplegable = cabecera.slice(cabecera.indexOf('class="menu-usuario__desplegable"'))
+    assert.doesNotMatch(desplegable, /Mi panel/)
     assert.equal((cabecera.match(/>Mi panel<\/a>/g) ?? []).length, 1)
     assert.equal((cabecera.match(/href="\/postulacion-tutor"/g) ?? []).length, 1)
   }
@@ -103,11 +109,12 @@ test('el desplegable distingue estudiante sin tutoría y los dos contextos de un
     usuario: { etiqueta: 'Camila González', rol }, selectorRol, alCerrarSesion() {},
   }))
   const estudiante = menu('Estudiante')
-  assert.match(estudiante, /<details\b/)
-  assert.match(estudiante, /<summary\b[^>]*aria-label="Menú de usuario: Camila González, Estudiante"/)
+  assert.match(estudiante, /<button\b[^>]*aria-label="Menú de usuario: Camila González, Estudiante"[^>]*aria-expanded="false"/)
+  const idDesplegable = estudiante.match(/aria-controls="([^"]+)"/)[1]
+  assert.ok(estudiante.includes('id="' + idDesplegable + '" class="menu-usuario__desplegable" aria-hidden="true" inert=""'))
   assert.match(estudiante, /href="\/perfil"[^>]*>Mi perfil/)
   assert.doesNotMatch(estudiante, /disabled=""[^>]*>Mi perfil/)
-  assert.match(estudiante, /href="\/panel"[^>]*>Mi panel/)
+  assert.doesNotMatch(estudiante, /Mi panel/)
   assert.match(estudiante, /href="\/postulacion-tutor"[^>]*>Ser tutor/)
   assert.doesNotMatch(estudiante, /Mis postulaciones|Solicitudes|selector-rol/)
   for (const [rolActivo, rol] of [['ESTUDIANTE', 'Estudiante'], ['TUTOR', 'Tutor']]) {
@@ -117,11 +124,10 @@ test('el desplegable distingue estudiante sin tutoría y los dos contextos de un
     assert.match(html, new RegExp('aria-pressed="true">' + rol + '</button>'))
     assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1)
     assert.doesNotMatch(html, />Ser tutor</)
+    assert.doesNotMatch(html, /Mi panel/)
     if (rolActivo === 'TUTOR') {
       assert.match(html, /href="\/solicitudes\/recibidas"/)
-      assert.match(html, /href="\/panel\?vista=historial&amp;rol=TUTOR"[^>]*>Mi panel/)
     } else {
-      assert.match(html, /href="\/panel"/)
       assert.doesNotMatch(html, /href="\/solicitudes\/recibidas"/)
     }
   }

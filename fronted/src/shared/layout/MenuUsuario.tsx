@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { UsuarioEncabezado } from './configuracion-navegacion'
 import './MenuUsuario.css'
 
@@ -12,20 +12,24 @@ interface Propiedades {
 }
 
 export function MenuUsuario({ usuario, alCerrarSesion, selectorRol, contadorSolicitudes, alNavegar }: Propiedades) {
-  const menu = useRef<HTMLDetailsElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const idDesplegable = useId()
   const [abierto, setAbierto] = useState(false)
-  const ubicacion = useLocation()
   const esTutor = usuario.rol === 'Tutor'
   const esEstudiante = usuario.rol === 'Estudiante'
-
-  useEffect(() => {
-    if (menu.current) menu.current.open = false
-  }, [ubicacion.key, usuario])
+  const enlaces: { destino: string; etiqueta: ReactNode }[] = [
+    { destino: '/perfil', etiqueta: 'Mi perfil' },
+    { destino: '/notificaciones', etiqueta: 'Notificaciones' },
+  ]
+  if (esTutor) enlaces.push({ destino: '/solicitudes/recibidas', etiqueta: <>Solicitudes {abierto && contadorSolicitudes}</> })
+  if ((esEstudiante || esTutor) && (selectorRol || esTutor)) {
+    enlaces.push({ destino: '/postulacion-tutor', etiqueta: 'Mis postulaciones' })
+  }
 
   useEffect(() => {
     function cerrarFuera(evento: Event) {
-      if (evento.target instanceof Node && !menu.current?.contains(evento.target) && menu.current) {
-        menu.current.open = false
+      if (menu.current && evento.target instanceof Node && !menu.current.contains(evento.target)) {
+        setAbierto(false)
       }
     }
     document.addEventListener('pointerdown', cerrarFuera)
@@ -37,69 +41,61 @@ export function MenuUsuario({ usuario, alCerrarSesion, selectorRol, contadorSoli
   }, [])
 
   function cerrar() {
-    if (menu.current) menu.current.open = false
+    setAbierto(false)
     alNavegar?.()
   }
 
   return (
-    <details
+    <div
       ref={menu}
-      className="menu-usuario"
-      onToggle={(evento) => setAbierto(evento.currentTarget.open)}
+      className={'menu-usuario' + (abierto ? ' menu-usuario--abierto' : '')}
       onKeyDown={(evento) => {
-        if (evento.key === 'Escape' && menu.current?.open) {
+        if (evento.key === 'Escape' && abierto) {
           evento.preventDefault()
-          menu.current.open = false
-          menu.current.querySelector('summary')?.focus()
+          setAbierto(false)
+          menu.current?.querySelector<HTMLButtonElement>('.menu-usuario__activador')?.focus()
         }
       }}
     >
-      <summary className="menu-usuario__activador" aria-label={'Menú de usuario: ' + usuario.etiqueta + ', ' + usuario.rol}>
+      <button
+        type="button"
+        className="menu-usuario__activador"
+        aria-label={'Menú de usuario: ' + usuario.etiqueta + ', ' + usuario.rol}
+        aria-expanded={abierto}
+        aria-controls={idDesplegable}
+        onClick={() => setAbierto((actual) => !actual)}
+      >
         <span className="menu-usuario__avatar" aria-hidden="true" />
         <span className="menu-usuario__identidad">
           <strong>{usuario.etiqueta}</strong>
           <span>{usuario.rol}</span>
         </span>
-        <svg className="menu-usuario__flecha" width="28" height="20" viewBox="0 0 28 20" fill="none" aria-hidden="true">
-          <path d="m2 3 12 13L26 3" stroke="currentColor" strokeWidth="1.5" />
+        <svg className="menu-usuario__flecha" width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-      </summary>
-      <div className="menu-usuario__desplegable">
-        {!(esEstudiante || esTutor) && (
+      </button>
+      <div id={idDesplegable} className="menu-usuario__desplegable" aria-hidden={!abierto} inert={!abierto}>
+        <div className="menu-usuario__contenido">
           <div className="menu-usuario__cuerpo">
             <nav className="menu-usuario__enlaces" aria-label="Mi cuenta">
-              <Link className="menu-usuario__opcion" to="/perfil" onClick={cerrar}>Mi perfil</Link>
-              <Link className="menu-usuario__opcion" to="/notificaciones" onClick={cerrar}>Notificaciones</Link>
+              {enlaces.map(({ destino, etiqueta }) => (
+                <Link key={destino} className="menu-usuario__opcion" to={destino} onClick={cerrar}>{etiqueta}</Link>
+              ))}
             </nav>
+            {(esEstudiante || esTutor) && <>
+              <p className="menu-usuario__contexto">Cambiar contexto</p>
+              {selectorRol || (esEstudiante ? (
+                <Link className="menu-usuario__opcion menu-usuario__opcion--primaria" to="/postulacion-tutor" onClick={cerrar}>Ser tutor</Link>
+              ) : <p className="menu-usuario__aviso">Contexto Tutor</p>)}
+            </>}
           </div>
-        )}
-        {(esEstudiante || esTutor) && (
-          <div className="menu-usuario__cuerpo">
-            <nav className="menu-usuario__enlaces" aria-label="Mi cuenta">
-              <Link className="menu-usuario__opcion" to="/perfil" onClick={cerrar}>Mi perfil</Link>
-              <Link className="menu-usuario__opcion" to="/notificaciones" onClick={cerrar}>Notificaciones</Link>
-              <Link className="menu-usuario__opcion" to={esTutor ? '/panel?vista=historial&rol=TUTOR' : '/panel'} onClick={cerrar}>Mi panel</Link>
-              {esTutor && (
-                <Link className="menu-usuario__opcion" to="/solicitudes/recibidas" onClick={cerrar}>
-                  Solicitudes {abierto && contadorSolicitudes}
-                </Link>
-              )}
-              {(selectorRol || esTutor) && (
-                <Link className="menu-usuario__opcion" to="/postulacion-tutor" onClick={cerrar}>Mis postulaciones</Link>
-              )}
-            </nav>
-            <p className="menu-usuario__contexto">Cambiar contexto</p>
-            {selectorRol || (esEstudiante ? (
-              <Link className="menu-usuario__opcion menu-usuario__opcion--primaria" to="/postulacion-tutor" onClick={cerrar}>Ser tutor</Link>
-            ) : <p className="menu-usuario__aviso">Contexto Tutor</p>)}
-          </div>
-        )}
-        {alCerrarSesion && (
-          <div className="menu-usuario__pie">
-            <button type="button" className="menu-usuario__opcion" onClick={() => { cerrar(); alCerrarSesion() }}>Cerrar sesión</button>
-          </div>
-        )}
+          {alCerrarSesion && (
+            <div className="menu-usuario__pie">
+              <button type="button" className="menu-usuario__opcion" onClick={() => { cerrar(); alCerrarSesion() }}>Cerrar sesión</button>
+            </div>
+          )}
+        </div>
       </div>
-    </details>
+    </div>
   )
 }

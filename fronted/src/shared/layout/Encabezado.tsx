@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import type { EnlaceNavegacion, UsuarioEncabezado } from './configuracion-navegacion'
 import { MenuUsuario } from './MenuUsuario'
 
@@ -13,6 +13,7 @@ interface Propiedades {
 
 export function Encabezado({ enlaces, usuario, alCerrarSesion, selectorRol, contadorSolicitudes }: Propiedades) {
   const [abierto, setAbierto] = useState(false)
+  const ubicacion = useLocation()
   const cerrarMenu = () => setAbierto(false)
 
   return (
@@ -43,9 +44,15 @@ export function Encabezado({ enlaces, usuario, alCerrarSesion, selectorRol, cont
                 {etiqueta}
               </NavLink>
             ))}
+            {(usuario?.rol === 'Estudiante' || usuario?.rol === 'Tutor') && (
+              <NavLink to={usuario.rol === 'Tutor' ? '/panel?vista=historial&rol=TUTOR' : '/panel'} onClick={cerrarMenu}>
+                Mi panel
+              </NavLink>
+            )}
           </nav>
           {usuario ? (
-            <MenuUsuario usuario={usuario} alCerrarSesion={alCerrarSesion} selectorRol={selectorRol}
+            <MenuUsuario key={JSON.stringify([ubicacion.key, usuario.etiqueta, usuario.rol])}
+              usuario={usuario} alCerrarSesion={alCerrarSesion} selectorRol={selectorRol}
               contadorSolicitudes={contadorSolicitudes} alNavegar={cerrarMenu} />
           ) : (
             <div className="encabezado-global__acceso">
