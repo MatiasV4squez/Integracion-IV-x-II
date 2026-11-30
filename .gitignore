@@ -1,2 +1,6 @@
 node_modules/
 .env
+
+# Entorno de entrega (generados por 2/despliegue/preparar.sh)
+2/.env
+2/despliegue/certs/
