@@ -3,13 +3,18 @@
  * entrega los avisos que este módulo decide, y aquí se prueba con `npm test`.
  */
 import type { Session, SessionStatus } from '@/domain/sesiones/session';
+import { requestExpiresAt } from '@/domain/sesiones/session-machine';
 import { formatDateTime, formatTime } from '@/shared/format';
 
 /** Cuánto antes del inicio se recuerda una tutoría confirmada (un aviso, no una cuenta regresiva). */
 export const REMINDER_LEAD_MINUTES = 60;
 
+/** Cuánto antes de que expire una solicitud pendiente (BR03) se le avisa al tutor que aún no responde (RF18). */
+export const EXPIRY_WARNING_LEAD_HOURS = 3;
+
 export const REMINDER_PREFIX = 'recordatorio:';
 export const reminderKey = (sessionId: string) => `${REMINDER_PREFIX}${sessionId}`;
+export const expiryWarningKey = (sessionId: string) => `${REMINDER_PREFIX}vence:${sessionId}`;
 
 /** Un aviso: sin `at` se muestra de inmediato; con `at` (ISO) queda programado. `soft` = sin sonido ni urgencia. */
 export type NotificationIntent = {
@@ -36,8 +41,32 @@ const CLOSED_LABEL: Partial<Record<SessionStatus, string>> = {
   inasistencia: 'terminó con inasistencia',
 };
 
-/** Recordatorio discreto de cada tutoría confirmada que todavía no empieza. */
+/** Aviso al tutor, poco antes de que venza (BR03), de cada solicitud pendiente que aún no responde. */
+function planExpiryWarnings(sessions: Session[], nowMs: number): NotificationIntent[] {
+  return sessions.flatMap((s) => {
+    if (s.status !== 'pendiente' || s.myRole !== 'tutor') return [];
+    const expiresMs = Date.parse(requestExpiresAt(s.createdAt));
+    const at = expiresMs - EXPIRY_WARNING_LEAD_HOURS * 3_600_000;
+    if (!(at > nowMs)) return [];
+    return [
+      {
+        key: expiryWarningKey(s.id),
+        sessionId: s.id,
+        at: new Date(at).toISOString(),
+        title: 'Solicitud por vencer',
+        body: `${s.tutee.name} espera tu respuesta sobre ${s.subject.name}. La solicitud vence pronto.`,
+      },
+    ];
+  });
+}
+
+/** Recordatorios programados: de cada tutoría confirmada que todavía no empieza y de cada solicitud por vencer. */
 export function planReminders(sessions: Session[], nowMs: number): NotificationIntent[] {
+  return [...planSessionReminders(sessions, nowMs), ...planExpiryWarnings(sessions, nowMs)];
+}
+
+/** Recordatorio discreto de cada tutoría confirmada que todavía no empieza. */
+function planSessionReminders(sessions: Session[], nowMs: number): NotificationIntent[] {
   return sessions.flatMap((s) => {
     if (s.status !== 'confirmada') return [];
     const at = Date.parse(s.startsAt) - REMINDER_LEAD_MINUTES * 60_000;
