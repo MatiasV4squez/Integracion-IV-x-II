@@ -61,6 +61,7 @@ pide todo a `src/di` y nunca importa `infrastructure`. ESLint lo hace cumplir
 | `PerfilRepository` | `perfil-api` | `demo-repositories` | `perfil` |
 | `PostulacionesRepository` | `postulaciones-api` | `demo-repositories` (en memoria) | `postulaciones` |
 | `UsuariosRepository` | `usuarios-auth-api` (datos públicos) | `demo-repositories` | `postulaciones`, adaptadores |
+| `ModeracionRepository` | `moderacion-api` (reportes-moderacion, usuarios-auth, agendamiento-sesiones) ⚠️ endpoints supuestos: ver [`admin-endpoints.md`](admin-endpoints.md) | `demo-repositories` (en memoria) | `moderacion/moderacion` |
 | `MisTutoriasRepository` | — (pantalla de demostración, sin backend todavía) | `demo-repositories` | `tutorias/mis-tutorias` |
 | `StorageService`, `TokenStorage` | `storage/` (AsyncStorage, SecureStore) | — | `auth`, `catalogo` |
 
@@ -104,7 +105,9 @@ src/app
 ├─ _layout.tsx              Stack raíz con guardas (Stack.Protected)
 ├─ login.tsx · registro.tsx Solo sin sesión
 ├─ (tabs)/                  Con sesión: index, buscar, historial, perfil
+├─ recuperar-password.tsx   Con o sin sesión (enlace del correo o desde el login)
 ├─ detalle-sesion.tsx       Con sesión
+├─ admin/                   Solo cuentas con rol Administrador (panel, postulaciones, reportes, conflictos, cuentas)
 ├─ tutor/                   Solo cuentas con rol Tutor
 └─ publicar-disponibilidad  Solo cuentas con rol Tutor
 ```
@@ -175,12 +178,14 @@ El cargador de `scripts/` permite importar los módulos `.ts` con el alias `@/`.
 | Correo | Contraseña | Roles | Estado |
 |---|---|---|---|
 | `alumno.demo@uct.cl` | `demo1234` | Tutee y Tutor | activa |
+| `admin.demo@uct.cl` | `admin1234` | Tutee y Administrador | activa |
 | `nuevo.alumno@alu.uct.cl` | `nuevo1234` | Tutee | activa |
 | `suspendida@alu.uct.cl` | `susp1234` | Tutee | suspendida |
 | `sin.verificar@alu.uct.cl` | `inac1234` | Tutee | inactiva |
 
 ## 11. Pendiente
 
-- Pantallas del rol Administrador (la navegación ya admite el rol `admin`).
-- Conectar `auth-gateway` y el catálogo al API Gateway real.
-- Pantalla de recuperación de contraseña (no está en el SRS).
+- Confirmar con cada microservicio los endpoints de moderación (reportes, cuentas suspendidas y conflictos); hoy son **supuestos** (ver `docs/admin-endpoints.md`).
+- Confirmar con usuarios-auth las rutas de recuperación de contraseña (`/auth/recuperar-password` y `/auth/restablecer-password` son supuestas).
+- Agregar al SRS el requisito de recuperación de contraseña y los CU-11 (reportar usuario) y CU-12 (gestionar reportes y suspensiones).
+- Aviso local con el resultado de una postulación a tutor (RF18), que aún no se notifica.
