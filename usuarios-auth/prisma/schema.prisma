@@ -17,6 +17,8 @@ model Usuario {
   carrera              String?   @db.VarChar(150) // Sin NN, es opcional
   semestre_actual      Int?      // Sin NN, es opcional
   biografia            String?   @db.Text         // Sin NN, es opcional
+  // IDs de materias de materias-tutores; Auth no valida su existencia.
+  asignaturas_interes  BigInt[]  @default([])
   estado_cuenta        String    @db.VarChar(30)
   correo_verificado    Boolean
   fecha_registro       DateTime  @default(now())

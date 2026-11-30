@@ -10,7 +10,9 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { RegistrarUsuarioUseCase } from '../../aplicacion/registrar-usuario.use-case';
@@ -19,7 +21,28 @@ import { AuthService } from '../../../auth/aplicacion/auth.service';
 import { CreateUsuarioDto } from './dto/create-usuario.dto';
 import { LoginDto } from '../../../auth/infraestructura/http/dto/login.dto';
 import { createValidationPipe } from '../../../config/validation.pipe';
-import { JwtAuthGuard } from '../../../auth/infraestructura/http/jwt-auth.guard';
+import {
+  JwtAuthGuard,
+  type AuthenticatedRequest,
+} from '../../../auth/infraestructura/http/jwt-auth.guard';
+import {
+  ActualizarPerfilPropioUseCase,
+  ConsultarPerfilPropioUseCase,
+} from '../../aplicacion/perfil-propio.use-case';
+import { ActualizarPerfilDto } from './dto/actualizar-perfil.dto';
+
+const PERFIL_INVALIDO = {
+  code: 'PERFIL_INVALIDO',
+  message: 'Los datos del perfil no son válidos.',
+};
+
+function perfilNoEncontrado(): NotFoundException {
+  return new NotFoundException({
+    statusCode: 404,
+    code: 'PERFIL_NO_ENCONTRADO',
+    message: 'La cuenta no existe.',
+  });
+}
 import { ConsultarDatosPublicosUseCase } from '../../aplicacion/consultar-datos-publicos.use-case';
 
 @Controller('usuarios')
@@ -28,6 +51,8 @@ export class UsuariosController {
     private readonly registrarUsuario: RegistrarUsuarioUseCase,
     private readonly auth: AuthService,
     private readonly datosPublicos: ConsultarDatosPublicosUseCase,
+    private readonly consultarPerfil: ConsultarPerfilPropioUseCase,
+    private readonly actualizarPerfil: ActualizarPerfilPropioUseCase,
   ) {}
 
   @Post('registro')
@@ -61,6 +86,47 @@ export class UsuariosController {
   @UsePipes(createValidationPipe())
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto.correo_institucional, dto.password);
+  }
+
+  // Debe declararse antes de ':id' para que 'perfil' no se lea como un ID.
+  @Get('perfil')
+  @UseGuards(JwtAuthGuard)
+  async perfilPropio(@Req() peticion: AuthenticatedRequest) {
+    const perfil = await this.consultarPerfil.ejecutar(peticion.user.sub);
+    if (perfil === 'NO_ENCONTRADO') throw perfilNoEncontrado();
+    return perfil;
+  }
+
+  @Patch('perfil')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(createValidationPipe(PERFIL_INVALIDO))
+  async editarPerfilPropio(
+    @Req() peticion: AuthenticatedRequest,
+    @Body() dto: ActualizarPerfilDto,
+  ) {
+    const cambios = Object.fromEntries(
+      Object.entries(dto).filter(([, valor]) => valor !== undefined),
+    );
+    if (Object.keys(cambios).length === 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        ...PERFIL_INVALIDO,
+        details: ['Indique al menos un campo para actualizar.'],
+      });
+    }
+    const perfil = await this.actualizarPerfil.ejecutar(
+      peticion.user.sub,
+      cambios,
+    );
+    if (perfil === 'NO_ENCONTRADO') throw perfilNoEncontrado();
+    if (perfil === 'ASIGNATURA_INVALIDA') {
+      throw new BadRequestException({
+        statusCode: 400,
+        ...PERFIL_INVALIDO,
+        details: ['Cada asignatura debe ser un ID dentro del rango BIGINT.'],
+      });
+    }
+    return perfil;
   }
 
   @Get()

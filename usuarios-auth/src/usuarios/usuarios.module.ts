@@ -6,6 +6,14 @@ import { UsuariosPersistenceModule } from './infraestructura/persistencia/usuari
 import { UsuariosController } from './infraestructura/http/usuarios.controller';
 import type { PasswordHasher } from './dominio/ports/password.hasher';
 import { ConsultarDatosPublicosUseCase } from './aplicacion/consultar-datos-publicos.use-case';
+import {
+  ActualizarPerfilPropioUseCase,
+  ConsultarPerfilPropioUseCase,
+} from './aplicacion/perfil-propio.use-case';
+import {
+  PERFIL_REPOSITORY,
+  type PerfilRepository,
+} from './dominio/ports/perfil.repository';
 import { VerificacionCorreoModule } from '../verificacion-correo/verificacion-correo.module';
 import { EmailVerificationService } from '../verificacion-correo/aplicacion/email-verification.service';
 import type { VerificacionRegistro } from './dominio/ports/verificacion-registro';
@@ -34,6 +42,18 @@ import {
       inject: [DATOS_PUBLICOS_REPOSITORY],
       useFactory: (usuarios: DatosPublicosRepository) =>
         new ConsultarDatosPublicosUseCase(usuarios),
+    },
+    {
+      provide: ConsultarPerfilPropioUseCase,
+      inject: [PERFIL_REPOSITORY],
+      useFactory: (perfiles: PerfilRepository) =>
+        new ConsultarPerfilPropioUseCase(perfiles),
+    },
+    {
+      provide: ActualizarPerfilPropioUseCase,
+      inject: [PERFIL_REPOSITORY],
+      useFactory: (perfiles: PerfilRepository) =>
+        new ActualizarPerfilPropioUseCase(perfiles),
     },
   ],
   exports: [RegistrarUsuarioUseCase],
