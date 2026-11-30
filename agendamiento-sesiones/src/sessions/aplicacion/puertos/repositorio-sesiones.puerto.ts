@@ -1,4 +1,5 @@
 import type { Sesion } from '../../dominio/entidades/sesion';
+import type { DatosEncuentroSesion } from '../../dominio/entidades/encuentro-sesion';
 import type { Calificacion } from '../../dominio/entidades/calificacion';
 import type { DeclaracionCierre } from '../../dominio/entidades/declaracion-cierre';
 import type { EstadoSesion } from '../../dominio/tipos/estado-sesion';
@@ -10,6 +11,7 @@ export interface RepositorioSesiones {
   existeSesionActivaEnBloque(idBloque: bigint): Promise<boolean>;
   crearPendiente(solicitud: NuevaSesion): Promise<Sesion>;
   buscarPorId(id: bigint): Promise<Sesion | null>;
+  guardarEncuentroConfirmado(id: bigint, tutor: bigint, datos: DatosEncuentroSesion): Promise<boolean>;
   consultarHistorial(
     idUsuario: bigint,
   ): Promise<Array<Sesion & { calificaciones: Calificacion[] }>>;

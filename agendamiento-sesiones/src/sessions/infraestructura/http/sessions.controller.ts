@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Header, Param, Patch, Post, Query, Req, UseGuards, UseFilters } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Header, HttpCode, Param, Patch, Post, Query, Req, UseGuards, UseFilters } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../../auth/autenticacion-request';
 import { JwtAuthGuard } from '../../../auth/jwt-auth.guard';
@@ -6,6 +6,7 @@ import { CalificarSesionDto } from './calificar-sesion.dto';
 import { CreateSessionDto } from './create-session.dto';
 import { SesionCreadaResponseDto } from './sesion-creada.response.dto';
 import { DeclararCierreDto } from './declarar-cierre.dto';
+import { EditarEncuentroDto } from './editar-encuentro.dto';
 import { ResolveConflictDto } from './resolve-conflict.dto';
 import { GestionarSesiones } from '../../aplicacion/casos-de-uso/gestionar-sesiones';
 import { ConsultarDetalleSesion } from '../../aplicacion/casos-de-uso/consultar-detalle-sesion';
@@ -161,6 +162,22 @@ export class SessionsController {
     return aRespuestaDetalleSesion(
       await this.detalle.ejecutar(idSesion, solicitud.user.idUsuario, solicitud.user.roles),
     );
+  }
+
+  @Patch(':id/encounter')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Definir el encuentro o editar su lugar o enlace sin cambiar la modalidad' })
+  @ApiResponse({ status: 204, description: 'Datos del encuentro guardados.' })
+  @ApiResponse({ status: 400, description: 'Modalidad o datos inválidos.' })
+  @ApiResponse({ status: 403, description: 'La cuenta no es el tutor asignado.' })
+  @ApiResponse({ status: 409, description: 'La sesión no está confirmada o su modalidad ya quedó definida.' })
+  async editarEncuentro(
+    @Param('id') idSesion: string,
+    @Body() entrada: EditarEncuentroDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    await this.sesiones.editarEncuentro(idSesion, request.user.idUsuario, entrada);
   }
 
   @Patch(':id/accept')

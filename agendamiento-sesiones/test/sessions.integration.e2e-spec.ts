@@ -578,6 +578,57 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
     }
   });
 
+  it.each(['PRESENCIAL', 'EN_LINEA'] as const)('encuentro: fija la modalidad %s y restringe su consulta', async (modalidad) => {
+    const sesion = await fixture('CONFIRMADA');
+    const ruta = `/sessions/${sesion.id_sesion}`;
+    const consultar = (credencial: string) => request(app.getHttpServer()).get(ruta)
+      .set('Authorization', `Bearer ${credencial}`);
+    const presencial = { modalidad: 'PRESENCIAL', lugar: ' Biblioteca ' };
+    const enLinea = { modalidad: 'EN_LINEA', enlace: 'https://meet.example.test/sesion' };
+    const inicio = modalidad === 'PRESENCIAL' ? presencial : enLinea;
+    const cambio = modalidad === 'PRESENCIAL' ? enLinea : presencial;
+    await act(sesion.id_sesion, 'encounter').send(inicio).expect(204);
+    await act(sesion.id_sesion, 'encounter').send(cambio).expect(409);
+    const correccion = modalidad === 'PRESENCIAL'
+      ? { modalidad, lugar: 'Sala 12', enlace: null }
+      : { modalidad, lugar: null, enlace: 'https://meet.example.test/actualizada' };
+    await act(sesion.id_sesion, 'encounter').send(correccion).expect(204);
+    await act(sesion.id_sesion, 'encounter').send(cambio).expect(409);
+    for (const credencial of [token(tutor), token(tutee), token(outsider, { roles: ['ADMINISTRADOR'] })]) {
+      const detalle = await consultar(credencial).expect(200);
+      expect(detalle.body.datos_encuentro).toEqual(correccion);
+      expect(detalle.body.estado_sesion).toBe('CONFIRMADA');
+    }
+    await consultar(token(outsider)).expect(403);
+    const historial = await request(app.getHttpServer()).get('/sessions/history/paginated')
+      .set('Authorization', `Bearer ${token(tutor)}`).expect(200);
+    expect(historial.body.items[0]).not.toHaveProperty('datos_encuentro');
+    expect(historial.body.items[0]).not.toHaveProperty('enlace');
+  });
+
+  it('encuentro: rechaza ediciones ajenas, estados distintos de confirmada y datos inválidos', async () => {
+    const sesion = await fixture('CONFIRMADA');
+    const pendiente = await fixture('PENDIENTE', '2099-06-21');
+    const datos = { modalidad: 'PRESENCIAL', lugar: 'Biblioteca' };
+    const ruta = `/sessions/${sesion.id_sesion}/encounter`;
+    await request(app.getHttpServer()).patch(ruta).send(datos).expect(401);
+    await act(sesion.id_sesion, 'encounter', tutee).send(datos).expect(403);
+    await request(app.getHttpServer()).patch(ruta)
+      .set('Authorization', `Bearer ${token(outsider, { roles: ['ADMINISTRADOR'] })}`).send(datos).expect(403);
+    await act(pendiente.id_sesion, 'encounter').send(datos).expect(409);
+    for (const invalido of [
+      { modalidad: 'PRESENCIAL', lugar: '   ' },
+      { modalidad: 'PRESENCIAL', lugar: 'a'.repeat(256) },
+      { ...datos, id_tutor: tutor },
+      { modalidad: 'EN_LINEA', enlace: 'javascript:alert(1)' },
+      { modalidad: 'EN_LINEA', enlace: 'https://cuenta:clave@example.test/' },
+      { modalidad: 'EN_LINEA', enlace: 'https://meet.example.test/', lugar: 'Biblioteca' },
+    ]) {
+      await act(sesion.id_sesion, 'encounter').send(invalido).expect(400);
+    }
+    expect(await stateOf(sesion.id_sesion)).toEqual(sesion);
+  });
+
   it('recupera el enlace persistido y las calificaciones para impedir repetir la propia', async () => {
     const sesion = await fixture('COMPLETADA');
     await prisma.sesion.update({ where: { id_sesion: sesion.id_sesion }, data: {
