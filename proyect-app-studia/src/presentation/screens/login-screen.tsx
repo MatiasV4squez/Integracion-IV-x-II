@@ -75,7 +75,7 @@ export default function LoginScreen() {
         <Card>
           <Txt variant="label">Cuentas de demostración</Txt>
           <Txt variant="caption" color="muted">
-            alumno.demo@uct.cl / demo1234 (Tutee y Tutor){'\n'}nuevo.alumno@alu.uct.cl / nuevo1234 (solo Tutee){'\n'}suspendida@alu.uct.cl / susp1234 (cuenta suspendida)
+            alumno.demo@uct.cl / demo1234 (Tutee y Tutor){'\n'}nuevo.alumno@alu.uct.cl / nuevo1234 (solo Tutee){'\n'}suspendida@alu.uct.cl / susp1234 (cuenta suspendida){'\n'}admin.demo@uct.cl / admin1234 (Administrador)
           </Txt>
         </Card>
       )}

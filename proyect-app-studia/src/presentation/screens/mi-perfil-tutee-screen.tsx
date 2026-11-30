@@ -112,7 +112,7 @@ export default function MiPerfilTuteeScreen() {
       </Card>
 
       {user && isAdmin(user.roles) ? (
-        <AppButton label="Administración: postulaciones" variant="secondary" onPress={() => router.push(ROUTES.adminPostulaciones)} />
+        <AppButton label="Panel de administración" variant="secondary" onPress={() => router.push(ROUTES.adminPanel)} />
       ) : null}
 
       <PreferencesCard />

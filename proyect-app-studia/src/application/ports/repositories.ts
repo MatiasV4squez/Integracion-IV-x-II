@@ -5,6 +5,7 @@
 import type { Perfil } from '@/domain/auth/perfil';
 import type { User } from '@/domain/auth/auth';
 import type { Materia } from '@/domain/catalogo/materia';
+import type { AccionReporte, CuentaSuspendida, Reporte, SesionEnConflicto } from '@/domain/moderacion/moderacion';
 import type { Certificado, Postulacion } from '@/domain/postulaciones/postulacion';
 import type { ClosureResult, MyAvailabilityBlock, Session, SolicitudInput, Tutor } from '@/domain/sesiones/session';
 import type { SessionAction } from '@/domain/sesiones/session-machine';
@@ -90,4 +91,21 @@ export type Tutoria = {
 
 export interface MisTutoriasRepository {
   listar(signal?: AbortSignal): Promise<Tutoria[]>;
+}
+
+/**
+ * Moderación del rol Administrador: reportes de conducta (reportes-moderacion), cuentas suspendidas
+ * (usuarios-auth) y sesiones en conflicto (agendamiento-sesiones). Solo responden a cuentas admin.
+ */
+export interface ModeracionRepository {
+  /** Reportes en estado Pendiente de revisión, del más antiguo al más nuevo. */
+  reportesPendientes(signal?: AbortSignal): Promise<Reporte[]>;
+  /** Desestima, marca al usuario reportado o suspende su cuenta (RF23). Un reporte se resuelve una sola vez (BR10). */
+  resolverReporte(idReporte: string, accion: AccionReporte, comentario: string): Promise<Reporte>;
+  cuentasSuspendidas(signal?: AbortSignal): Promise<CuentaSuspendida[]>;
+  /** Reactiva una cuenta suspendida (RF24). */
+  reactivarCuenta(idUsuario: string): Promise<void>;
+  conflictos(signal?: AbortSignal): Promise<SesionEnConflicto[]>;
+  /** Fija el resultado final de una sesión en conflicto (BR18). */
+  resolverConflicto(idSesion: string, resultado: ClosureResult): Promise<void>;
 }

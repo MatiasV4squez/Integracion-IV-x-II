@@ -6,6 +6,7 @@
 import { createAuthService } from '@/application/auth/auth-service';
 import { createCatalogService } from '@/application/catalogo/catalog-service';
 import { createDisponibilidadUseCases } from '@/application/disponibilidad/disponibilidad';
+import { createModeracionUseCases } from '@/application/moderacion/moderacion';
 import { createNotificacionesService } from '@/application/notificaciones/notificaciones';
 import { createPerfilUseCases } from '@/application/perfil/perfil';
 import type { TokenStorage } from '@/application/ports/storage';
@@ -17,6 +18,7 @@ import { isTutor } from '@/domain/auth/auth';
 import {
   createDemoCatalogoRepository,
   createDemoMisTutoriasRepository,
+  createDemoModeracionRepository,
   createDemoPerfilRepository,
   createDemoPostulacionesRepository,
   createDemoTutoresRepository,
@@ -28,6 +30,7 @@ import { createHttpCatalogoRepository } from '@/infrastructure/http/catalogo-api
 import { createHttpDisponibilidadRepository } from '@/infrastructure/http/disponibilidad-api';
 import { createHttpAuthGateway } from '@/infrastructure/http/http-auth-gateway';
 import { isApiEnabled as backendConfigurado, setAuthToken, setUnauthorizedHandler } from '@/infrastructure/http/http-client';
+import { createHttpModeracionRepository } from '@/infrastructure/http/moderacion-api';
 import { createHttpPerfilRepository } from '@/infrastructure/http/perfil-api';
 import { createHttpPostulacionesRepository } from '@/infrastructure/http/postulaciones-api';
 import { createHttpSesionesRepository } from '@/infrastructure/http/sesiones-api';
@@ -79,6 +82,10 @@ const postulaciones = backend
   ? createHttpPostulacionesRepository()
   : createDemoPostulacionesRepository({ getUserId: () => authStore.getState().user?.id ?? '' });
 
+const moderacion = backend
+  ? createHttpModeracionRepository({ catalogo })
+  : createDemoModeracionRepository({ getUserId: () => authStore.getState().user?.id ?? '' });
+
 // --- Casos de uso ---
 export const authService = createAuthService({
   gateway: backend ? createHttpAuthGateway() : createMockAuthGateway({ latencyMs: MOCK_LATENCY_MS }),
@@ -98,6 +105,7 @@ export const useCases = {
   sesiones: createSesionesUseCases({ sesiones: createHttpSesionesRepository({ catalogo, usuarios }) }),
   disponibilidad: createDisponibilidadUseCases({ disponibilidad: createHttpDisponibilidadRepository() }),
   postulaciones: createPostulacionesUseCases({ postulaciones, usuarios }),
+  moderacion: createModeracionUseCases({ moderacion, usuarios }),
   perfil: createPerfilUseCases({ perfil }),
   // Pantalla de demostración de "Mis tutorías" (sin backend todavía).
   misTutorias: createMisTutoriasUseCases({ misTutorias: createDemoMisTutoriasRepository() }),

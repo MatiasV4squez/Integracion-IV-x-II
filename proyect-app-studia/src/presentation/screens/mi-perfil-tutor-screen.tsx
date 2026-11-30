@@ -140,10 +140,10 @@ export default function MiPerfilTutorScreen() {
 
       {user && isAdmin(user.roles) ? (
         <Pressable
-          onPress={() => router.push(ROUTES.adminPostulaciones)}
+          onPress={() => router.push(ROUTES.adminPanel)}
           style={({ pressed }) => [styles.section, pressed && styles.pressed]}>
           <Text style={styles.sectionTitle}>Administración</Text>
-          <Text style={styles.infoLabel}>Revisar postulaciones a tutor →</Text>
+          <Text style={styles.infoLabel}>Postulaciones, reportes, conflictos y cuentas →</Text>
         </Pressable>
       ) : null}
 

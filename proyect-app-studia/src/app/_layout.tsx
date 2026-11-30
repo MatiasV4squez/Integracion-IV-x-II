@@ -73,7 +73,11 @@ function RootNavigator() {
 
       {/* Solo administradores */}
       <Stack.Protected guard={canAccess('admin', session)}>
-        <Stack.Screen name="admin/postulaciones" options={{ ...headerOptions, title: 'Administración' }} />
+        <Stack.Screen name="admin/index" options={{ ...headerOptions, title: 'Administración' }} />
+        <Stack.Screen name="admin/postulaciones" options={{ ...headerOptions, title: 'Postulaciones' }} />
+        <Stack.Screen name="admin/reportes" options={{ ...headerOptions, title: 'Reportes' }} />
+        <Stack.Screen name="admin/conflictos" options={{ ...headerOptions, title: 'Conflictos' }} />
+        <Stack.Screen name="admin/cuentas" options={{ ...headerOptions, title: 'Cuentas suspendidas' }} />
       </Stack.Protected>
 
       {/* Solo cuentas con rol Tutor */}

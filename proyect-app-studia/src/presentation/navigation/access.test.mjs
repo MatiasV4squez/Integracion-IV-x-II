@@ -44,4 +44,11 @@ describe('acceso por rol', () => {
     assert.equal(ROUTES.registro, '/registro');
     assert.equal(ROUTES.recuperarPassword, '/recuperar-password');
   });
+
+  it('las rutas de administración cuelgan de /admin y solo las abre un administrador', () => {
+    for (const ruta of [ROUTES.adminPanel, ROUTES.adminPostulaciones, ROUTES.adminReportes, ROUTES.adminConflictos, ROUTES.adminCuentas]) {
+      assert.ok(ruta === '/admin' || ruta.startsWith('/admin/'), ruta);
+    }
+    assert.equal(canAccess('admin', { isAuthenticated: true, roles: ['tutee', 'tutor'] }), false, 'un tutor no es administrador');
+  });
 });
