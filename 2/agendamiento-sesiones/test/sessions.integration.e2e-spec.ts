@@ -20,6 +20,7 @@ import { ProcesarSesiones } from '../src/sessions/aplicacion/casos-de-uso/proces
 import { EntregarReputacion } from '../src/sessions/aplicacion/casos-de-uso/entregar-reputacion';
 import { LiberarBloques } from '../src/sessions/aplicacion/casos-de-uso/liberar-bloques';
 import { EntregarAvisosModeracion } from '../src/sessions/aplicacion/casos-de-uso/entregar-avisos-moderacion';
+import { RepositorioSesionesPrisma } from '../src/sessions/infraestructura/persistencia/repositorio-sesiones-prisma';
 
 // Pruebas de sesiones y JWT con PostgreSQL real en un esquema aislado.
 describe('Aceptar, rechazar y cancelar sesiones', () => {
@@ -297,6 +298,7 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
         new ConfigService({
           JWT_SECRET: secret,
           // Evita usar receptores reales definidos en el .env del desarrollador.
+          MATERIAS_TUTORES_URL: '',
           REPORTES_MODERACION_URL: '',
           MODERACION_INTEGRACION_SECRET: '',
         }),
@@ -1069,6 +1071,30 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
     const session = await fixture('CONFIRMADA', '2020-01-01');
     await act(session.id_sesion, 'cancel', outsider).expect(403);
     await act(session.id_sesion, 'cancel').expect(409);
+  });
+  it.each(['UTC', 'America/Santiago'])(
+    'compara el instante de inicio sin desplazarlo por la zona horaria %s',
+    async (zona) => {
+      await prisma.$transaction(async (cliente) => {
+        await cliente.$queryRaw`SELECT set_config('TimeZone', ${zona}, true)`;
+        const [reloj] = await cliente.$queryRaw<Array<{ ahora: string }>>`
+          SELECT clock_timestamp()::text AS ahora
+        `;
+        const inicio = new Date(reloj.ahora);
+        const repositorio = new RepositorioSesionesPrisma(cliente);
+        expect(await repositorio.haComenzado(new Date(inicio.getTime() - 1000))).toBe(true);
+        expect(await repositorio.haComenzado(inicio)).toBe(true);
+        expect(await repositorio.haComenzado(new Date(inicio.getTime() + 60000))).toBe(false);
+      });
+    },
+  );
+  it.each([tutor, tutee])('impide cancelar una sesión recién iniciada al participante %s', async (usuario) => {
+    const sesion = await fixture('CONFIRMADA');
+    await prisma.sesion.update({ where: { id_sesion: sesion.id_sesion }, data: {
+      inicio: new Date(Date.now() - 1000), fin: new Date(Date.now() + 3600000),
+    } });
+    await act(sesion.id_sesion, 'cancel', usuario).expect(409);
+    expect((await stateOf(sesion.id_sesion)).estado_sesion).toBe('CONFIRMADA');
   });
   it('actualiza fecha_actualizacion y excluye la propia solicitud al aceptar', async () => {
     const session = await fixture();
@@ -2299,5 +2325,50 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
       await admin.query(`SET search_path TO "${schema}", public`);
       await admin.query(`DROP SCHEMA "${guarded}" CASCADE`);
     }
+  });
+});
+
+describe('Fechas de PostgreSQL en UTC con PrismaService', () => {
+  let prisma: PrismaService;
+  let opcionesOriginales: string | undefined;
+
+  beforeAll(async () => {
+    loadEnv({ quiet: true });
+    opcionesOriginales = process.env.PGOPTIONS;
+    process.env.PGOPTIONS = '-c timezone=America/Santiago';
+    prisma = new PrismaService(
+      new ConfigService({
+        databaseUrl: process.env.TEST_DATABASE_URL ?? getDatabaseUrl(process.env),
+      }),
+    );
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    try {
+      await prisma?.$disconnect();
+    } finally {
+      if (opcionesOriginales === undefined) delete process.env.PGOPTIONS;
+      else process.env.PGOPTIONS = opcionesOriginales;
+    }
+  });
+
+  it.each([
+    ['2026-11-28T22:10:00-03:00', '2026-11-29T01:10:00.000Z'],
+    ['2026-07-15T22:10:00-04:00', '2026-07-16T02:10:00.000Z'],
+  ])('conserva el instante de %s al leerlo con Prisma', async (entrada, esperado) => {
+    const [fila] = await prisma.$queryRaw<Array<{ instante: Date }>>`
+      SELECT ${entrada}::timestamptz AS instante
+    `;
+
+    expect(fila.instante.toISOString()).toBe(esperado);
+  });
+
+  it('abre las conexiones en UTC aunque el cliente tenga otra zona por defecto', async () => {
+    const [fila] = await prisma.$queryRaw<Array<{ zona: string }>>`
+      SELECT current_setting('TimeZone') AS zona
+    `;
+
+    expect(fila.zona).toBe('UTC');
   });
 });
