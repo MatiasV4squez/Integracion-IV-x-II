@@ -6,6 +6,7 @@ import { useMaterias } from '../../materias/hooks/useMaterias'
 import { useConsultaTutorias } from '../hooks/useConsultaTutorias'
 import { useCalificarTutoria } from '../hooks/useCalificarTutoria'
 import { useDeclararCierre } from '../hooks/useDeclararCierre'
+import { useEditarEncuentro } from '../hooks/useEditarEncuentro'
 import { useCancelarSesion } from '../hooks/useCancelarSesion'
 import { useNombresParticipantes } from '../hooks/useNombresParticipantes'
 import { useResolverConflicto } from '../hooks/useResolverConflicto'
@@ -21,6 +22,7 @@ function DetalleDelUsuario({ sesion, idSesion }: { sesion: SesionUsuario; idSesi
   const cierre = useDeclararCierre(sesion, idSesion, recargar)
   const resolucion = useResolverConflicto(sesion, idSesion, recargar)
   const calificacion = useCalificarTutoria(sesion, consulta.estado === 'listo' ? consulta.datos : null, recargar)
+  const edicionEncuentro = useEditarEncuentro(sesion, consulta.estado === 'listo' ? consulta.datos : null, recargar)
   const { consulta: catalogo } = useMaterias()
   const nombres = useNombresParticipantes(consulta.estado === 'listo' ? idsParticipantes([consulta.datos]) : [], sesion.token)
   const materia = consulta.estado === 'listo' && catalogo.estado === 'listo'
@@ -28,15 +30,17 @@ function DetalleDelUsuario({ sesion, idSesion }: { sesion: SesionUsuario; idSesi
   const volver = regresoPanel(parametros, sesion.roles)
 
   function actualizar() {
-    if (!cancelacion.puedeActualizar || cierre.enviando || resolucion.resolviendo || calificacion.enviando) return
+    if (!cancelacion.puedeActualizar || cierre.enviando || resolucion.resolviendo || calificacion.enviando || edicionEncuentro.guardando) return
     calificacion.limpiarError()
+    edicionEncuentro.limpiarError()
     cierre.actualizar()
     resolucion.actualizar()
   }
 
   return <DetalleTutoriaPage consulta={consulta} idUsuario={sesion.idUsuario} materia={materia} nombres={nombres}
     volver={volver} etiquetaVolver={volver.startsWith('/administracion') ? '← Volver a Reportes y moderación' : undefined}
-    onRecargar={actualizar} cierre={cierre} resolucion={resolucion} cancelacion={cancelacion} calificacion={calificacion} />
+    onRecargar={actualizar} cierre={cierre} resolucion={resolucion} cancelacion={cancelacion}
+    calificacion={calificacion} edicionEncuentro={edicionEncuentro} />
 }
 
 export default function DetalleTutoriaContainer() {

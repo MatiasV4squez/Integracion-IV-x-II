@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { createServer } from 'vite'
 import { renderizarRuta } from './helpers/renderizar-ruta.mjs'
 
-let vite, api, apiCierre, apiCalificacion, filtros, Page, PanelPage, Detalle, AppRoutes, navegacion
+let vite, api, apiCierre, apiCalificacion, apiEncuentro, filtros, Page, PanelPage, Detalle, AppRoutes, navegacion
 const fetchOriginal = globalThis.fetch
 const usuario = '9007199254740993'
 const sesion = { token: 'jwt-prueba', idUsuario: usuario, roles: ['ESTUDIANTE'], expiraEn: Date.now() + 3600000 }
@@ -39,6 +39,7 @@ before(async () => {
   api = await vite.ssrLoadModule('/src/features/sesiones/services/tutorias-api.ts')
   apiCierre = await vite.ssrLoadModule('/src/features/sesiones/services/declarar-cierre-api.ts')
   apiCalificacion = await vite.ssrLoadModule('/src/features/sesiones/services/calificar-tutoria-api.ts')
+  apiEncuentro = await vite.ssrLoadModule('/src/features/sesiones/services/editar-encuentro-api.ts')
   filtros = await vite.ssrLoadModule('/src/features/sesiones/utils/filtros-tutorias.ts')
   ;({ default: Page } = await vite.ssrLoadModule('/src/features/sesiones/pages/HistorialTutoriasPage.tsx'))
   ;({ default: PanelPage } = await vite.ssrLoadModule('/src/features/panel-tutee/pages/PanelTuteePage.tsx'))
@@ -213,9 +214,53 @@ test('ambos participantes pueden calificar; una nota propia, un estado no comple
   assert.doesNotMatch(renderizar({ ...calificable, calificaciones: tutoria.calificaciones }, usuario), /aria-label="Calificar tutoría"/)
 })
 
+test('guarda solo el dato de la modalidad acordada y exige la identidad del tutor asignado', async () => {
+  const confirmada = { ...detalle, estado_sesion: 'CONFIRMADA', datos_encuentro: { modalidad: null, lugar: null, enlace: null } }
+  const cuentaTutor = { ...sesion, idUsuario: detalle.id_tutor }
+  const signal = new AbortController().signal
+  const cuerpos = []
+  globalThis.fetch = async (url, opciones) => {
+    assert.equal(new URL(url).pathname, '/api/agendamiento-sesiones/sessions/' + detalle.id_sesion + '/encounter')
+    assert.equal(opciones.method, 'PATCH')
+    assert.equal(opciones.headers.Authorization, 'Bearer jwt-prueba')
+    cuerpos.push(JSON.parse(opciones.body))
+    return new Response(null, { status: 204 })
+  }
+  const borrador = { modalidad: 'PRESENCIAL', lugar: ' Biblioteca ', enlace: 'https://meet.example.test/' }
+  await assert.rejects(apiEncuentro.editarEncuentro(sesion, confirmada, borrador, signal))
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, detalle, borrador, signal))
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, confirmada, { ...borrador,
+    modalidad: 'EN_LINEA', enlace: 'https://usuario:clave@example.test/' }, signal))
+  const conModalidad = { ...confirmada, datos_encuentro: detalle.datos_encuentro }
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, conModalidad, borrador, signal), /modalidad.*definida/)
+  await apiEncuentro.editarEncuentro(cuentaTutor, confirmada, borrador, signal)
+  await apiEncuentro.editarEncuentro(cuentaTutor, conModalidad, { ...borrador, modalidad: 'EN_LINEA' }, signal)
+  assert.deepEqual(cuerpos, [{ modalidad: 'PRESENCIAL', lugar: 'Biblioteca' }, { modalidad: 'EN_LINEA', enlace: borrador.enlace }])
+})
+
+test('solo el tutor asignado de una sesión confirmada ve la edición del encuentro', () => {
+  const edicionEncuentro = { borrador: null, abrir() {}, guardando: false, guardado: false, error: null }
+  const confirmada = { ...detalle, estado_sesion: 'CONFIRMADA' }
+  const vista = (idUsuario, datos) => render(Detalle, {
+    ...baseDetalle, idUsuario, edicionEncuentro, consulta: { estado: 'listo', datos },
+  })
+  assert.match(vista(detalle.id_tutor, confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista(detalle.id_tutee, confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista('99', confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista(detalle.id_tutor, detalle), /Editar encuentro/)
+  const borrador = { modalidad: 'EN_LINEA', lugar: '', enlace: detalle.datos_encuentro.enlace }
+  const formulario = (datos) => render(Detalle, { ...baseDetalle, idUsuario: detalle.id_tutor,
+    edicionEncuentro: { ...edicionEncuentro, borrador }, consulta: { estado: 'listo', datos },
+  })
+  assert.doesNotMatch(formulario(confirmada), /<select/)
+  assert.match(formulario(confirmada), /Guardar encuentro/)
+  assert.match(formulario({ ...confirmada, datos_encuentro: { modalidad: null, lugar: null, enlace: null } }), /Selecciona una modalidad/)
+})
+
 test('el detalle muestra encuentro, declaraciones, calificaciones y el retorno al historial', () => {
   const html = render(Detalle, baseDetalle)
   assert.match(html, /En línea/)
+  assert.doesNotMatch(html, /<dt>Lugar<\/dt>|Hora de Chile continental/)
   assert.match(html, /href="https:\/\/meet.example.test\/tutoria"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
   assert.match(html, /Cierre de la sesión/)
   assert.match(html, /Tu calificación a Camila/)
@@ -277,7 +322,13 @@ test('los encuentros sin definir y los resultados provisionales se presentan exp
     resultado_provisional: true, datos_encuentro: { modalidad: null, lugar: null, enlace: null },
   } } })
   assert.match(html, /resultado es provisional/)
-  assert.equal((html.match(/Por definir/g) ?? []).length, 3)
+  assert.equal((html.match(/Por definir/g) ?? []).length, 1)
+  assert.doesNotMatch(html, /<dt>Lugar<\/dt>|<dt>Enlace de reunión<\/dt>/)
+  const presencial = render(Detalle, { ...baseDetalle, consulta: { estado: 'listo', datos: { ...detalle,
+    datos_encuentro: { modalidad: 'PRESENCIAL', lugar: 'Biblioteca', enlace: null },
+  } } })
+  assert.match(presencial, /<dt>Lugar<\/dt><dd>Biblioteca<\/dd>/)
+  assert.doesNotMatch(presencial, /<dt>Enlace de reunión<\/dt>/)
 })
 
 test('no crea enlaces ejecutables ni interpreta el texto de participantes como HTML', () => {

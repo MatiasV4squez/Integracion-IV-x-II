@@ -7,6 +7,8 @@ import { AccionCancelarSesion, ResultadoCancelacionSesion } from '../components/
 import type { CancelacionSesiones } from '../hooks/useCancelarSesion'
 import { FormularioCierreTutoria, type BorradorCierre } from '../components/FormularioCierreTutoria'
 import { FormularioCalificacionTutoria } from '../components/FormularioCalificacionTutoria'
+import { FormularioEncuentroTutoria } from '../components/FormularioEncuentroTutoria'
+import type { EdicionEncuentro } from '../hooks/useEditarEncuentro'
 import type { ErrorCalificarTutoria } from '../services/calificar-tutoria-api'
 import { FormularioResolucionConflicto, type BorradorResolucion } from '../components/FormularioResolucionConflicto'
 import type { ErrorDeclararCierre } from '../services/declarar-cierre-api'
@@ -23,6 +25,7 @@ interface Propiedades {
   volver: string
   onRecargar: () => void
   cancelacion?: CancelacionSesiones
+  edicionEncuentro?: EdicionEncuentro
   calificacion?: {
     enviar: (puntuacion: number) => void
     enviando: boolean
@@ -48,7 +51,7 @@ const fechaDeclaracion = new Intl.DateTimeFormat('es-CL', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago',
 })
 
-export default function DetalleTutoriaPage({ consulta, idUsuario, materia, nombres, volver, etiquetaVolver = '← Volver a Mi panel', onRecargar, cierre, resolucion, cancelacion, calificacion }: Propiedades) {
+export default function DetalleTutoriaPage({ consulta, idUsuario, materia, nombres, volver, etiquetaVolver = '← Volver a Mi panel', onRecargar, cierre, resolucion, cancelacion, calificacion, edicionEncuentro }: Propiedades) {
   const [borradorCierre, setBorradorCierre] = useState<BorradorCierre>({ resultado: '', inasistente: '' })
   const [puntuacion, setPuntuacion] = useState(0)
   const [borradorResolucion, setBorradorResolucion] = useState<BorradorResolucion>({ estado: '', motivo: '', observaciones: '' })
@@ -59,14 +62,16 @@ export default function DetalleTutoriaPage({ consulta, idUsuario, materia, nombr
   const esParticipante = tutoria && (tutoria.id_tutor === idUsuario || tutoria.id_tutee === idUsuario)
   const puedeCalificar = esParticipante && tutoria.estado_sesion === 'COMPLETADA' && tutoria.acciones_disponibles.calificar
     && !tutoria.calificaciones.some((nota) => nota.id_evaluador === idUsuario)
+  const puedeEditarEncuentro = tutoria?.id_tutor === idUsuario && tutoria.estado_sesion === 'CONFIRMADA'
   return <main className="tutorias" aria-labelledby="detalle-tutoria-titulo">
     <Link className="tutorias__volver" to={volver}>{etiquetaVolver}</Link>
     <div className="tutorias__encabezado"><div><h1 id="detalle-tutoria-titulo">Detalle de tutoría</h1>
       <p className="tutorias__subtitulo">La información de tu encuentro y el resultado de la sesión.</p></div>
       <button className="boton-global boton-global--secundario" type="button" onClick={onRecargar}
-        disabled={consulta.estado === 'cargando' || cierre?.enviando || resolucion?.resolviendo || calificacion?.enviando || cancelacion?.puedeActualizar === false}>Actualizar</button></div>
+        disabled={consulta.estado === 'cargando' || cierre?.enviando || resolucion?.resolviendo || calificacion?.enviando || edicionEncuentro?.guardando || cancelacion?.puedeActualizar === false}>Actualizar</button></div>
     <ResultadoCancelacionSesion cancelacion={cancelacion} />
     {calificacion?.enviada && <p className="tutorias__aviso" role="status">Tu calificación quedó registrada.</p>}
+    {edicionEncuentro?.guardado && <p className="tutorias__aviso" role="status">Datos del encuentro guardados.</p>}
     {consulta.estado === 'cargando' ? <EstadoConsultaTutorias estado="cargando" />
       : consulta.estado === 'error' ? <EstadoConsultaTutorias estado="error" tipo={consulta.tipo} mensaje={consulta.mensaje} onReintentar={onRecargar} />
         : tutoria && encuentro && <>
@@ -79,10 +84,18 @@ export default function DetalleTutoriaPage({ consulta, idUsuario, materia, nombr
           <div className="tutorias__detalle-columnas">
             <section className="tutorias__panel" aria-labelledby="datos-encuentro-titulo"><h2 id="datos-encuentro-titulo">Datos del encuentro</h2>
               <dl className="tutorias__datos"><div><dt>Modalidad</dt><dd>{encuentro.modalidad === 'PRESENCIAL' ? 'Presencial' : encuentro.modalidad === 'EN_LINEA' ? 'En línea' : 'Por definir'}</dd></div>
-                <div><dt>Lugar</dt><dd>{encuentro.lugar?.trim() || 'Por definir'}</dd></div>
-                <div><dt>Enlace de reunión</dt><dd>{enlace ? <a href={enlace} target="_blank" rel="noopener noreferrer" className="tutorias__enlace-reunion">Abrir reunión <span className="tutorias__solo-lectores">(se abre en otra pestaña)</span></a>
-                  : encuentro.enlace ? 'El enlace de reunión no está disponible.' : 'Por definir'}</dd></div>
-                <div><dt>Horario</dt><dd>Hora de Chile continental · America/Santiago</dd></div></dl>
+                {encuentro.modalidad === 'PRESENCIAL' && <div><dt>Lugar</dt><dd>{encuentro.lugar?.trim() || 'Por definir'}</dd></div>}
+                {encuentro.modalidad === 'EN_LINEA' && <div><dt>Enlace de reunión</dt><dd>{enlace ? <a href={enlace} target="_blank" rel="noopener noreferrer" className="tutorias__enlace-reunion">Abrir reunión <span className="tutorias__solo-lectores">(se abre en otra pestaña)</span></a>
+                  : encuentro.enlace ? 'El enlace de reunión no está disponible.' : 'Por definir'}</dd></div>}
+              </dl>
+              {edicionEncuentro?.error && <p className="tutorias__error-cierre" role="alert">{edicionEncuentro.error.message}</p>}
+              {puedeEditarEncuentro && edicionEncuentro && (edicionEncuentro.borrador
+                ? <FormularioEncuentroTutoria borrador={edicionEncuentro.borrador} modalidadDefinida={encuentro.modalidad !== null}
+                  onCambiar={edicionEncuentro.cambiar}
+                  onGuardar={edicionEncuentro.guardar} onCancelar={edicionEncuentro.cancelar} guardando={edicionEncuentro.guardando}
+                  bloqueado={!!edicionEncuentro.error?.comprobarEstado || !!cancelacion?.bloqueada} />
+                : <button className="boton-global boton-global--secundario" type="button" onClick={edicionEncuentro.abrir}
+                  disabled={cancelacion?.bloqueada}>{encuentro.modalidad ? 'Editar encuentro' : 'Definir encuentro'}</button>)}
             </section>
             <section className="tutorias__panel" aria-labelledby="participantes-titulo"><h2 id="participantes-titulo">Participantes</h2>
               <dl className="tutorias__datos">{([['Tutor', tutoria.id_tutor], ['Estudiante', tutoria.id_tutee]] as const).map(([rol, id]) =>
@@ -91,7 +104,7 @@ export default function DetalleTutoriaPage({ consulta, idUsuario, materia, nombr
                 {tutoria.id_tutor === idUsuario && tutoria.acciones_disponibles.aceptar &&
                   <Link className="boton-global boton-global--secundario" to="/solicitudes/recibidas">Gestionar solicitud</Link>}
                 <AccionCancelarSesion sesion={tutoria} cancelacion={cancelacion} permitida={tutoria.acciones_disponibles.cancelar}
-                  bloqueada={cierre?.enviando || resolucion?.resolviendo} />
+                  bloqueada={cierre?.enviando || resolucion?.resolviendo || edicionEncuentro?.guardando} />
                 {(tutoria.id_tutor === idUsuario || tutoria.id_tutee === idUsuario) && [
                   'CONFIRMADA',
                   'PENDIENTE_CIERRE',
