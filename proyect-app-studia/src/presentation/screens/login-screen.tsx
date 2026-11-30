@@ -68,6 +68,7 @@ export default function LoginScreen() {
         {linkNotice ? <NoticeBanner tone={linkNotice.ok ? 'info' : 'warning'} message={linkNotice.text} /> : null}
 
         <AppButton label={isSubmitting ? 'Ingresando…' : 'Iniciar sesión'} disabled={isSubmitting} onPress={onSubmit} />
+        <AppButton label="¿Olvidaste tu contraseña?" variant="ghost" size="sm" onPress={() => router.push(ROUTES.recuperarPassword)} />
       </View>
 
       {isApiEnabled() ? null : (

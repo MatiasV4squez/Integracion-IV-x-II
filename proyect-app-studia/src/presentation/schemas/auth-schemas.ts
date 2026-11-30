@@ -35,5 +35,19 @@ export const registerSchema = z
   })
   .refine((data) => data.password === data.confirmPassword, { path: ['confirmPassword'], message: 'Las contraseñas no coinciden.' });
 
+/** Paso 1 de la recuperación: pedir el enlace al correo institucional. */
+export const forgotPasswordSchema = z.object({ email: institutionalEmailSchema });
+
+/** Paso 2: código del enlace + nueva contraseña (misma política que el registro). */
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(1, 'Ingresa el código que te enviamos.'),
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Repite tu contraseña.'),
+  })
+  .refine((data) => data.password === data.confirmPassword, { path: ['confirmPassword'], message: 'Las contraseñas no coinciden.' });
+
 export type LoginForm = z.infer<typeof loginSchema>;
+export type ForgotPasswordForm = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordForm = z.infer<typeof resetPasswordSchema>;
 export type RegisterForm = z.infer<typeof registerSchema>;

@@ -76,6 +76,26 @@ export function createHttpAuthGateway(): AuthGateway {
       }
     },
 
+    /** Siempre responde éxito si el servidor acepta la petición: no se revela si el correo existe. */
+    async requestPasswordReset(email) {
+      try {
+        await authApi.solicitarRecuperacion(email);
+        return { ok: true, data: null };
+      } catch (error) {
+        return toFailure(error);
+      }
+    },
+
+    /** 400 token inválido, 409 ya usado, 410 vencido (mismos códigos que la verificación del correo). */
+    async resetPassword(token, newPassword) {
+      try {
+        await authApi.restablecerPassword(token, newPassword);
+        return { ok: true, data: null };
+      } catch (error) {
+        return toFailure(error, { 400: 'TOKEN_INVALID', 409: 'TOKEN_USED', 410: 'TOKEN_EXPIRED' });
+      }
+    },
+
     async logout() {
       // El token ya está en el cliente HTTP; si falla, igual expira por inactividad en el servidor.
       await authApi.logout().catch(() => undefined);

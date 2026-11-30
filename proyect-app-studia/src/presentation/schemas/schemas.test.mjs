@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { createAvailabilitySchema } from './availability-schema.ts';
-import { loginSchema, registerSchema } from './auth-schemas.ts';
+import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from './auth-schemas.ts';
 
 const messages = (result) => (result.success ? [] : result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
 
@@ -86,5 +86,22 @@ describe('formulario de publicar disponibilidad (RF08)', () => {
     assert.equal(schema.safeParse({ ...valid, capacity: 5 }).success, false);
     assert.equal(schema.safeParse({ ...valid, capacity: 2.5 }).success, false);
     assert.equal(schema.safeParse({ ...valid, capacity: 4 }).success, true);
+  });
+});
+
+describe('formularios de recuperar contraseña', () => {
+  it('pide un correo institucional', () => {
+    assert.equal(forgotPasswordSchema.safeParse({ email: 'ana@alu.uct.cl' }).success, true);
+    assert.ok(messages(forgotPasswordSchema.safeParse({ email: 'ana@gmail.com' })).some((m) => /institucional/.test(m)));
+  });
+
+  it('acepta código y nueva contraseña iguales y válidas', () => {
+    assert.equal(resetPasswordSchema.safeParse({ token: 'abc', password: 'clave1234', confirmPassword: 'clave1234' }).success, true);
+  });
+
+  it('pide el código y rechaza contraseñas débiles o distintas', () => {
+    assert.ok(messages(resetPasswordSchema.safeParse({ token: '', password: 'clave1234', confirmPassword: 'clave1234' })).some((m) => m.startsWith('token')));
+    assert.ok(messages(resetPasswordSchema.safeParse({ token: 'abc', password: 'corta', confirmPassword: 'corta' })).some((m) => m.startsWith('password')));
+    assert.ok(messages(resetPasswordSchema.safeParse({ token: 'abc', password: 'clave1234', confirmPassword: 'otra1234' })).some((m) => /no coinciden/.test(m)));
   });
 });

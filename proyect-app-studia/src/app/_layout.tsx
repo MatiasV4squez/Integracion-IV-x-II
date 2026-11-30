@@ -90,6 +90,9 @@ function RootNavigator() {
 
       {/* Con o sin sesión: se abre desde el enlace del correo */}
       <Stack.Screen name="verificar-cuenta" />
+
+      {/* Con o sin sesión: se abre desde el enlace del correo o desde "¿Olvidaste tu contraseña?" */}
+      <Stack.Screen name="recuperar-password" />
     </Stack>
   );
 }

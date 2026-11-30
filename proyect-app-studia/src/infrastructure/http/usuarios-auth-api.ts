@@ -72,6 +72,20 @@ export const verificarCorreo = (token: string) =>
   api.post<unknown>(`${SERVICIOS.usuarios}/auth/verificar-correo`, { token: token.trim() });
 
 /**
+ * POST /usuarios-auth/auth/recuperar-password — envía el enlace de recuperación al correo.
+ * ⚠️ Ruta y campos SUPUESTOS (siguen el patrón de verificación de correo): confirmar con el equipo de usuarios-auth.
+ */
+export const solicitarRecuperacion = (correo: string) =>
+  api.post<{ mensaje: string }>(`${SERVICIOS.usuarios}/auth/recuperar-password`, { correo_institucional: correo });
+
+/**
+ * POST /usuarios-auth/auth/restablecer-password — cambia la contraseña con el token del enlace.
+ * ⚠️ Ruta y campos SUPUESTOS (como registrar, la contraseña viaja en `password`): confirmar con el equipo de usuarios-auth.
+ */
+export const restablecerPassword = (token: string, password: string) =>
+  api.post<unknown>(`${SERVICIOS.usuarios}/auth/restablecer-password`, { token: token.trim(), password });
+
+/**
  * GET /usuarios-auth/usuarios?ids= — nombre, carrera, semestre y biografía de otros usuarios.
  * El micro acepta hasta 100 IDs por consulta.
  */

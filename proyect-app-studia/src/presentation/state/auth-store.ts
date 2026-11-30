@@ -28,6 +28,12 @@ export type AuthState = {
   resendVerification: (email: string) => Promise<ServiceResult<null>>;
   /** true si la verificación del correo se hace con un enlace real (backend) y no simulada. */
   verifiesByEmailLink: boolean;
+  /** Pide el enlace para restablecer la contraseña (con backend). */
+  requestPasswordReset: (email: string) => Promise<ServiceResult<null>>;
+  /** Cambia la contraseña con el token del enlace de recuperación (con backend). */
+  resetPassword: (token: string, newPassword: string) => Promise<ServiceResult<null>>;
+  /** true si el backend recupera contraseñas por correo. */
+  recoversPasswordByEmail: boolean;
   /** Cierra la sesión local porque el servidor rechazó el token (vencido o revocado). */
   expire: (notice: string) => Promise<void>;
   /** Registra actividad (como máximo una vez cada 30 s). */
@@ -82,6 +88,9 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     resendVerification: (email) => service.resendVerification(email),
     confirmEmail: (token) => service.confirmEmail(token),
     verifiesByEmailLink: service.verifiesByEmailLink,
+    requestPasswordReset: (email) => service.requestPasswordReset(email),
+    resetPassword: (token, newPassword) => service.resetPassword(token, newPassword),
+    recoversPasswordByEmail: service.recoversPasswordByEmail,
 
     async expire(notice) {
       if (get().status !== 'authenticated') return;

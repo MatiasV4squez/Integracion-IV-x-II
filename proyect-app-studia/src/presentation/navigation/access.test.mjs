@@ -42,5 +42,6 @@ describe('acceso por rol', () => {
   it('las rutas tienen la forma esperada', () => {
     assert.equal(ROUTES.login, '/login');
     assert.equal(ROUTES.registro, '/registro');
+    assert.equal(ROUTES.recuperarPassword, '/recuperar-password');
   });
 });

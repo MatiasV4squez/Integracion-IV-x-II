@@ -16,6 +16,7 @@ export const ROUTES = {
   postulacionTutor: '/postulacion-tutor',
   adminPostulaciones: '/admin/postulaciones',
   verificarCuenta: '/verificar-cuenta',
+  recuperarPassword: '/recuperar-password',
   tutorMisTutorias: '/tutor/mis-tutorias',
   tutorPerfil: '/tutor/[id]',
   tutorTutoria: '/tutor/tutoria/[id]',
