@@ -26,6 +26,7 @@ model Usuario {
   // Relaciones hacia las otras tablas
   roles                UsuarioRol[]
   verificaciones       VerificacionCorreo[]
+  recuperaciones       RecuperacionPassword[]
   sesiones             Sesion[]
 
   @@map("usuario")
@@ -75,4 +76,20 @@ model Sesion {
 
   @@index([id_usuario, fecha_expiracion])
   @@map("sesion")
+}
+
+// Códigos de 6 dígitos para restablecer la contraseña. Solo se guarda el HMAC del código.
+model RecuperacionPassword {
+  id_recuperacion   BigInt    @id @default(autoincrement())
+  id_usuario        BigInt
+  codigo_hash       String    @db.VarChar(64)
+  fecha_creacion    DateTime  @default(now())
+  fecha_expiracion  DateTime
+  fecha_utilizacion DateTime? // Usado, reemplazado por uno nuevo o bloqueado por intentos
+  intentos_fallidos Int       @default(0)
+
+  usuario Usuario @relation(fields: [id_usuario], references: [id_usuario])
+
+  @@index([id_usuario, fecha_creacion])
+  @@map("recuperacion_password")
 }

@@ -132,6 +132,13 @@ export function validateEnvironment(config: Record<string, unknown>) {
     5,
     1440,
   );
+  const passwordResetTtlMinutes = integerInRange(
+    config.PASSWORD_RESET_TTL_MINUTES,
+    'PASSWORD_RESET_TTL_MINUTES',
+    15,
+    5,
+    60,
+  );
   return {
     ...config,
     DATABASE_URL: databaseUrl,
@@ -151,5 +158,6 @@ export function validateEnvironment(config: Record<string, unknown>) {
     EMAIL_VERIFICATION_URL: emailVerificationUrl,
     EMAIL_VERIFICATION_SECRET: emailVerificationSecret,
     EMAIL_VERIFICATION_TTL_MINUTES: emailVerificationTtlMinutes,
+    PASSWORD_RESET_TTL_MINUTES: passwordResetTtlMinutes,
   };
 }

@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module';
 import { validateEnvironment } from './config/environment';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { VerificacionCorreoModule } from './verificacion-correo/verificacion-correo.module';
+import { RecuperacionPasswordModule } from './recuperacion-password/recuperacion-password.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { VerificacionCorreoModule } from './verificacion-correo/verificacion-cor
     UsuariosModule,
     VerificacionCorreoModule,
     AuthModule,
+    RecuperacionPasswordModule,
   ],
   controllers: [AppController],
   providers: [AppService],
