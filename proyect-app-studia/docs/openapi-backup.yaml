@@ -1,0 +1,503 @@
+﻿openapi: 3.0.3
+info:
+  title: Studia API
+  version: 1.0.0
+  description: |
+    Documentación de las operaciones HTTP utilizadas por la aplicación Studia.
+    Las rutas se obtuvieron de los adaptadores de infraestructura.
+    Los contratos de respuesta pendientes deben confirmarse con los microservicios.
+
+servers:
+  - url: http://localhost:8080/api
+    description: Gateway local de ejemplo. Sustituir por EXPO_PUBLIC_API_URL.
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Autenticación
+  - name: Usuarios
+  - name: Materias
+  - name: Tutores
+  - name: Disponibilidad
+  - name: Postulaciones
+  - name: Sesiones
+  - name: Reportes
+
+paths:
+  /usuarios-auth/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo_institucional, password]
+              properties:
+                correo_institucional:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Inicio de sesión exitoso. Devuelve usuario y token JWT.
+        '401':
+          description: Credenciales inválidas.
+
+  /usuarios-auth/auth/logout:
+    post:
+      tags: [Autenticación]
+      summary: Cerrar sesión
+      responses:
+        '200':
+          description: Sesión cerrada.
+
+  /usuarios-auth/auth/sesion:
+    get:
+      tags: [Autenticación]
+      summary: Validar sesión actual
+      responses:
+        '200':
+          description: Sesión válida.
+        '401':
+          description: Token inválido o vencido.
+
+  /usuarios-auth/usuarios/registro:
+    post:
+      tags: [Usuarios]
+      summary: Registrar usuario
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, correo_institucional, password_hash]
+              properties:
+                nombre:
+                  type: string
+                correo_institucional:
+                  type: string
+                  format: email
+                password_hash:
+                  type: string
+      responses:
+        '201':
+          description: Usuario registrado.
+        '409':
+          description: Correo ya registrado.
+
+  /usuarios-auth/auth/reenviar-verificacion:
+    post:
+      tags: [Autenticación]
+      summary: Reenviar enlace de verificación
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo_institucional]
+              properties:
+                correo_institucional:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Solicitud procesada.
+
+  /usuarios-auth/auth/verificar-correo:
+    post:
+      tags: [Autenticación]
+      summary: Confirmar correo electrónico
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: Correo verificado.
+        '400':
+          description: Token inválido.
+        '409':
+          description: Token utilizado o correo ya verificado.
+        '410':
+          description: Token vencido.
+
+  /usuarios-auth/usuarios:
+    get:
+      tags: [Usuarios]
+      summary: Consultar datos públicos de usuarios
+      parameters:
+        - in: query
+          name: ids
+          required: true
+          schema:
+            type: string
+          description: IDs separados por comas. Máximo 100 por consulta.
+      responses:
+        '200':
+          description: Lista de datos públicos.
+
+  /materias-tutores/materias:
+    get:
+      tags: [Materias]
+      summary: Listar catálogo de materias
+      responses:
+        '200':
+          description: Lista de materias.
+
+  /materias-tutores/tutores:
+    get:
+      tags: [Tutores]
+      summary: Buscar tutores por materia
+      parameters:
+        - in: query
+          name: materiaId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Resultado paginado de tutores.
+
+  /materias-tutores/tutores/{id}/reputacion:
+    get:
+      tags: [Tutores]
+      summary: Consultar reputación de un tutor
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Promedio y cantidad de calificaciones.
+        '404':
+          description: Tutor no habilitado.
+
+  /materias-tutores/disponibilidad/bloques:
+    get:
+      tags: [Disponibilidad]
+      summary: Consultar bloques propios del tutor
+      responses:
+        '200':
+          description: Lista de bloques de disponibilidad.
+    post:
+      tags: [Disponibilidad]
+      summary: Publicar bloque de disponibilidad
+      description: Requiere rol TUTOR.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Bloque de disponibilidad. Confirmar campos con el microservicio.
+      responses:
+        '201':
+          description: Bloque publicado.
+
+  /materias-tutores/disponibilidad/bloques/{id}:
+    patch:
+      tags: [Disponibilidad]
+      summary: Actualizar bloque de disponibilidad
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Datos del bloque que se actualizarán.
+      responses:
+        '200':
+          description: Bloque actualizado.
+    delete:
+      tags: [Disponibilidad]
+      summary: Desactivar bloque de disponibilidad
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Bloque desactivado.
+
+  /materias-tutores/disponibilidad/tutores/{id}:
+    get:
+      tags: [Disponibilidad]
+      summary: Consultar disponibilidad de un tutor
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Lista de bloques disponibles.
+
+  /materias-tutores/postulaciones:
+    post:
+      tags: [Postulaciones]
+      summary: Postular para ser tutor
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [idMateria, certificado]
+              properties:
+                idMateria:
+                  type: string
+                certificado:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Postulación creada.
+
+  /materias-tutores/postulaciones/mias:
+    get:
+      tags: [Postulaciones]
+      summary: Consultar postulaciones propias
+      responses:
+        '200':
+          description: Lista de postulaciones.
+
+  /materias-tutores/postulaciones/pendientes:
+    get:
+      tags: [Postulaciones]
+      summary: Consultar postulaciones pendientes
+      description: Operación para administradores.
+      responses:
+        '200':
+          description: Lista de postulaciones pendientes.
+
+  /materias-tutores/postulaciones/{id}/aprobar:
+    patch:
+      tags: [Postulaciones]
+      summary: Aprobar postulación
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notaAcreditada]
+              properties:
+                notaAcreditada:
+                  type: number
+      responses:
+        '200':
+          description: Postulación aprobada.
+
+  /materias-tutores/postulaciones/{id}/rechazar:
+    patch:
+      tags: [Postulaciones]
+      summary: Rechazar postulación
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivoRechazo]
+              properties:
+                motivoRechazo:
+                  type: string
+      responses:
+        '200':
+          description: Postulación rechazada.
+
+  /materias-tutores/postulaciones/{id}/reintentar-rol:
+    post:
+      tags: [Postulaciones]
+      summary: Reintentar asignación del rol de tutor
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Operación procesada.
+
+  /materias-tutores/postulaciones/{id}/certificado:
+    get:
+      tags: [Postulaciones]
+      summary: Descargar certificado de postulación
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Archivo del certificado.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+
+  /agendamiento-sesiones/sessions/history:
+    get:
+      tags: [Sesiones]
+      summary: Consultar historial de sesiones
+      responses:
+        '200':
+          description: Historial del usuario autenticado.
+
+  /agendamiento-sesiones/sessions:
+    post:
+      tags: [Sesiones]
+      summary: Solicitar una sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_tutor, id_materia, id_bloque]
+              properties:
+                id_tutor:
+                  type: string
+                id_materia:
+                  type: string
+                id_bloque:
+                  type: string
+      responses:
+        '201':
+          description: Solicitud de sesión creada.
+
+  /agendamiento-sesiones/sessions/{id}/accept:
+    patch:
+      tags: [Sesiones]
+      summary: Aceptar solicitud de sesión
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Solicitud aceptada.
+
+  /agendamiento-sesiones/sessions/{id}/reject:
+    patch:
+      tags: [Sesiones]
+      summary: Rechazar solicitud de sesión
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Solicitud rechazada.
+
+  /agendamiento-sesiones/sessions/{id}/cancel:
+    patch:
+      tags: [Sesiones]
+      summary: Cancelar sesión
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sesión cancelada.
+
+  /agendamiento-sesiones/sessions/{id}/closure-declarations:
+    post:
+      tags: [Sesiones]
+      summary: Declarar cierre de sesión
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resultado_declarado]
+              properties:
+                resultado_declarado:
+                  type: string
+                id_usuario_inasistente:
+                  type: string
+      responses:
+        '201':
+          description: Declaración registrada.
+
+  /agendamiento-sesiones/sessions/{id}/ratings:
+    post:
+      tags: [Sesiones]
+      summary: Calificar sesión
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [puntuacion]
+              properties:
+                puntuacion:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '201':
+          description: Calificación registrada.
+
+  /reportes-moderacion/reportes:
+    post:
+      tags: [Reportes]
+      summary: Reportar participante de una sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, descripcion, id_sesion, id_usuario_reportado]
+              properties:
+                titulo:
+                  type: string
+                descripcion:
+                  type: string
+                id_sesion:
+                  type: string
+                id_usuario_reportado:
+                  type: string
+      responses:
+        '201':
+          description: Reporte creado.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+      description: Identificador del recurso.
