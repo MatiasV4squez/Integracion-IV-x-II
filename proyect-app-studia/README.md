@@ -64,14 +64,15 @@ sirve en el puerto **80**) y un workflow que publica la imagen en GHCR.
 | `.github/workflows/app-build.yml` (raíz del repo) | En cada push a `main` que toque `4/proyect-app-studia/**`, publica `ghcr.io/<propietario>/stp-app:latest` y `:<sha>`. |
 
 En Kubero, crea la app con la imagen `ghcr.io/<propietario>/stp-app:latest`, puerto **80** y, si quieres sondas,
-`/healthz`. Variable de entorno opcional del contenedor:
+`/healthz`. No necesita variables de entorno en Kubero.
 
-| Variable | Por defecto | Uso |
+Kubero monta el sistema de archivos del contenedor en **solo lectura**, así que la imagen no escribe nada al arrancar
+(como `2/fronted`): la configuración de nginx queda lista al construir. Por eso las direcciones son *build args*:
+
+| Build arg | Por defecto | Uso |
 |---|---|---|
-| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/` (sin `/` final). Dentro del clúster puede ser el Service del Gateway con nombre completo, p. ej. `http://<servicio>.<namespace>.svc.cluster.local:<puerto>/api` (el resolver de nginx no usa los dominios de búsqueda, así que el nombre corto no sirve). |
-
-nginx resuelve el Gateway en cada petición, no al arrancar: si el DNS no lo encuentra, el contenedor igual inicia y
-`/healthz` responde; solo las llamadas a `/gateway-proxy/` devuelven 502.
+| `EXPO_PUBLIC_API_URL` | `https://api-gateway.inf.uct.cl/api` | Raíz del Gateway grabada en la App (en el workflow, variable del repositorio `APP_API_URL`). |
+| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/` (sin `/` final). |
 
 Probar la imagen en local:
 
