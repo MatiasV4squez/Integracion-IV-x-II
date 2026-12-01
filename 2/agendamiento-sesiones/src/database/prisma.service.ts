@@ -12,6 +12,7 @@ export class PrismaService
       adapter: new PrismaPg({
         connectionString: configService.getOrThrow<string>('databaseUrl'),
         connectionTimeoutMillis: 5000,
+        options: '-c timezone=UTC',
       }),
     });
   }

@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { createServer } from 'vite'
 import { renderizarRuta } from './helpers/renderizar-ruta.mjs'
 
-let vite, api, filtros, Page, PanelPage, Detalle, AppRoutes, navegacion
+let vite, api, apiCierre, apiCalificacion, apiEncuentro, filtros, Page, PanelPage, Detalle, AppRoutes, navegacion
 const fetchOriginal = globalThis.fetch
 const usuario = '9007199254740993'
 const sesion = { token: 'jwt-prueba', idUsuario: usuario, roles: ['ESTUDIANTE'], expiraEn: Date.now() + 3600000 }
@@ -37,6 +37,9 @@ const render = (Componente, props) => renderToStaticMarkup(createElement(MemoryR
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' })
   api = await vite.ssrLoadModule('/src/features/sesiones/services/tutorias-api.ts')
+  apiCierre = await vite.ssrLoadModule('/src/features/sesiones/services/declarar-cierre-api.ts')
+  apiCalificacion = await vite.ssrLoadModule('/src/features/sesiones/services/calificar-tutoria-api.ts')
+  apiEncuentro = await vite.ssrLoadModule('/src/features/sesiones/services/editar-encuentro-api.ts')
   filtros = await vite.ssrLoadModule('/src/features/sesiones/utils/filtros-tutorias.ts')
   ;({ default: Page } = await vite.ssrLoadModule('/src/features/sesiones/pages/HistorialTutoriasPage.tsx'))
   ;({ default: PanelPage } = await vite.ssrLoadModule('/src/features/panel-tutee/pages/PanelTuteePage.tsx'))
@@ -168,9 +171,96 @@ test('muestra carga, vacío y recuperación sin confundir errores con una lista 
   assert.doesNotMatch(sinAcceso, /Programación III|Abrir reunión|Reintentar/)
 })
 
+const calificable = { ...detalle, calificaciones: [],
+  acciones_disponibles: { ...detalle.acciones_disponibles, calificar: true } }
+
+test('califica a la contraparte en ambos sentidos y envía solo la puntuación por Gateway', async () => {
+  for (const [evaluador, evaluado] of [[usuario, '2'], ['2', usuario]]) {
+    const nota = { ...tutoria.calificaciones[0], id_evaluador: evaluador, id_evaluado: evaluado, puntuacion: 5 }
+    globalThis.fetch = async (url, opciones) => {
+      assert.equal(new URL(url).pathname, '/api/agendamiento-sesiones/sessions/' + tutoria.id_sesion + '/ratings')
+      assert.equal(opciones.method, 'POST')
+      assert.equal(opciones.headers.Authorization, 'Bearer jwt-prueba')
+      assert.deepEqual(JSON.parse(opciones.body), { puntuacion: 5 })
+      return Response.json({ calificacion: nota }, { status: 201 })
+    }
+    assert.deepEqual(await apiCalificacion.calificarTutoria({ ...sesion, idUsuario: evaluador }, calificable, 5, new AbortController().signal), nota)
+  }
+})
+
+test('bloquea calificaciones no elegibles y exige comprobar el detalle ante un conflicto o una respuesta inválida', async () => {
+  const signal = new AbortController().signal
+  let solicitudes = 0
+  globalThis.fetch = async () => { solicitudes++; return Response.json({}, { status: 409 }) }
+  await assert.rejects(apiCalificacion.calificarTutoria(sesion, { ...calificable, estado_sesion: 'PENDIENTE_CIERRE' }, 4, signal))
+  await assert.rejects(apiCalificacion.calificarTutoria({ ...sesion, idUsuario: '99' }, calificable, 4, signal))
+  await assert.rejects(apiCalificacion.calificarTutoria(sesion, calificable, 3.5, signal))
+  await assert.rejects(apiCalificacion.calificarTutoria(sesion, { ...calificable, calificaciones: tutoria.calificaciones }, 4, signal))
+  assert.equal(solicitudes, 0)
+  await assert.rejects(apiCalificacion.calificarTutoria(sesion, calificable, 4, signal), (error) => error.comprobarEstado)
+  assert.equal(solicitudes, 1)
+  globalThis.fetch = async () => Response.json({ calificacion: { ...tutoria.calificaciones[0], id_evaluado: '99' } }, { status: 201 })
+  await assert.rejects(apiCalificacion.calificarTutoria(sesion, calificable, 4, signal), (error) => error.comprobarEstado)
+})
+
+test('ambos participantes pueden calificar; una nota propia, un estado no completado o una cuenta ajena ocultan la acción', () => {
+  const calificacion = { enviar() {}, enviando: false, enviada: false, error: null }
+  const renderizar = (datos, idUsuario) => render(Detalle, { ...baseDetalle, idUsuario, calificacion, consulta: { estado: 'listo', datos } })
+  for (const [idUsuario, contraparte] of [[usuario, 'Camila'], ['2', 'Martina']]) {
+    assert.match(renderizar(calificable, idUsuario), new RegExp('Calificación para ' + contraparte))
+  }
+  assert.doesNotMatch(renderizar(calificable, '99'), /aria-label="Calificar tutoría"/)
+  assert.doesNotMatch(renderizar({ ...calificable, estado_sesion: 'EN_CONFLICTO' }, usuario), /aria-label="Calificar tutoría"/)
+  assert.doesNotMatch(renderizar({ ...calificable, calificaciones: tutoria.calificaciones }, usuario), /aria-label="Calificar tutoría"/)
+})
+
+test('guarda solo el dato de la modalidad acordada y exige la identidad del tutor asignado', async () => {
+  const confirmada = { ...detalle, estado_sesion: 'CONFIRMADA', datos_encuentro: { modalidad: null, lugar: null, enlace: null } }
+  const cuentaTutor = { ...sesion, idUsuario: detalle.id_tutor }
+  const signal = new AbortController().signal
+  const cuerpos = []
+  globalThis.fetch = async (url, opciones) => {
+    assert.equal(new URL(url).pathname, '/api/agendamiento-sesiones/sessions/' + detalle.id_sesion + '/encounter')
+    assert.equal(opciones.method, 'PATCH')
+    assert.equal(opciones.headers.Authorization, 'Bearer jwt-prueba')
+    cuerpos.push(JSON.parse(opciones.body))
+    return new Response(null, { status: 204 })
+  }
+  const borrador = { modalidad: 'PRESENCIAL', lugar: ' Biblioteca ', enlace: 'https://meet.example.test/' }
+  await assert.rejects(apiEncuentro.editarEncuentro(sesion, confirmada, borrador, signal))
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, detalle, borrador, signal))
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, confirmada, { ...borrador,
+    modalidad: 'EN_LINEA', enlace: 'https://usuario:clave@example.test/' }, signal))
+  const conModalidad = { ...confirmada, datos_encuentro: detalle.datos_encuentro }
+  await assert.rejects(apiEncuentro.editarEncuentro(cuentaTutor, conModalidad, borrador, signal), /modalidad.*definida/)
+  await apiEncuentro.editarEncuentro(cuentaTutor, confirmada, borrador, signal)
+  await apiEncuentro.editarEncuentro(cuentaTutor, conModalidad, { ...borrador, modalidad: 'EN_LINEA' }, signal)
+  assert.deepEqual(cuerpos, [{ modalidad: 'PRESENCIAL', lugar: 'Biblioteca' }, { modalidad: 'EN_LINEA', enlace: borrador.enlace }])
+})
+
+test('solo el tutor asignado de una sesión confirmada ve la edición del encuentro', () => {
+  const edicionEncuentro = { borrador: null, abrir() {}, guardando: false, guardado: false, error: null }
+  const confirmada = { ...detalle, estado_sesion: 'CONFIRMADA' }
+  const vista = (idUsuario, datos) => render(Detalle, {
+    ...baseDetalle, idUsuario, edicionEncuentro, consulta: { estado: 'listo', datos },
+  })
+  assert.match(vista(detalle.id_tutor, confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista(detalle.id_tutee, confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista('99', confirmada), /Editar encuentro/)
+  assert.doesNotMatch(vista(detalle.id_tutor, detalle), /Editar encuentro/)
+  const borrador = { modalidad: 'EN_LINEA', lugar: '', enlace: detalle.datos_encuentro.enlace }
+  const formulario = (datos) => render(Detalle, { ...baseDetalle, idUsuario: detalle.id_tutor,
+    edicionEncuentro: { ...edicionEncuentro, borrador }, consulta: { estado: 'listo', datos },
+  })
+  assert.doesNotMatch(formulario(confirmada), /<select/)
+  assert.match(formulario(confirmada), /Guardar encuentro/)
+  assert.match(formulario({ ...confirmada, datos_encuentro: { modalidad: null, lugar: null, enlace: null } }), /Selecciona una modalidad/)
+})
+
 test('el detalle muestra encuentro, declaraciones, calificaciones y el retorno al historial', () => {
   const html = render(Detalle, baseDetalle)
   assert.match(html, /En línea/)
+  assert.doesNotMatch(html, /<dt>Lugar<\/dt>|Hora de Chile continental/)
   assert.match(html, /href="https:\/\/meet.example.test\/tutoria"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
   assert.match(html, /Cierre de la sesión/)
   assert.match(html, /Tu calificación a Camila/)
@@ -178,12 +268,67 @@ test('el detalle muestra encuentro, declaraciones, calificaciones y el retorno a
   assert.match(html, /href="\/panel\?page=2&amp;limit=10&amp;estado=COMPLETADA&amp;vista=historial"/)
 })
 
+test('envía cada resultado por Gateway y conserva los identificadores como texto', async () => {
+  for (const resultado of ['COMPLETADA', 'NO_REALIZADA', 'INASISTENCIA']) {
+    const entrada = resultado === 'INASISTENCIA'
+      ? { resultado_declarado: resultado, id_usuario_inasistente: usuario }
+      : { resultado_declarado: resultado }
+    const declaracion = { ...detalle.declaraciones[0], ...entrada, id_usuario_inasistente: entrada.id_usuario_inasistente ?? null }
+    globalThis.fetch = async (url, opciones) => {
+      assert.equal(new URL(url).pathname, '/api/agendamiento-sesiones/sessions/' + tutoria.id_sesion + '/closure-declarations')
+      assert.equal(opciones.method, 'POST')
+      assert.equal(opciones.headers.Authorization, 'Bearer jwt-prueba')
+      assert.deepEqual(JSON.parse(opciones.body), entrada)
+      return Response.json({ sesion: tutoria, declaracion }, { status: 201 })
+    }
+    await apiCierre.declararCierre(tutoria.id_sesion, sesion, entrada, new AbortController().signal)
+  }
+})
+
+test('un conflicto o respuesta incierta de cierre exige comprobar el detalle antes de reenviar', async () => {
+  for (const estado of [409, 504, 201]) {
+    let solicitudes = 0
+    globalThis.fetch = async () => {
+      solicitudes++
+      return Response.json({}, { status: estado })
+    }
+    await assert.rejects(apiCierre.declararCierre(tutoria.id_sesion, sesion,
+      { resultado_declarado: 'NO_REALIZADA' }, new AbortController().signal), (error) => error.comprobarEstado)
+    assert.equal(solicitudes, 1)
+  }
+})
+
+test('el cierre ofrece opciones a ambos participantes y muestra la espera una vez recibida su declaración', () => {
+  const cierre = { enviar() {}, enviando: false, enviado: false, error: null }
+  const datos = { ...detalle, estado_sesion: 'PENDIENTE_CIERRE', declaraciones: [],
+    acciones_disponibles: { ...detalle.acciones_disponibles, declarar_cierre: true } }
+  for (const idUsuario of [usuario, '2']) {
+    const html = render(Detalle, { ...baseDetalle, idUsuario, cierre, consulta: { estado: 'listo', datos } })
+    assert.match(html, /aria-label="Declarar cierre"/)
+    assert.match(html, /value="NO_REALIZADA"/)
+    assert.match(html, /value="INASISTENCIA"/)
+  }
+  const vistaAjena = render(Detalle, { ...baseDetalle, idUsuario: '99', cierre, consulta: { estado: 'listo', datos } })
+  assert.doesNotMatch(vistaAjena, /aria-label="Declarar cierre"/)
+  const declarada = { ...datos, declaraciones: detalle.declaraciones,
+    acciones_disponibles: { ...datos.acciones_disponibles, declarar_cierre: false } }
+  const html = render(Detalle, { ...baseDetalle, cierre, consulta: { estado: 'listo', datos: declarada } })
+  assert.match(html, /Pendiente de la declaración del otro participante/)
+  assert.doesNotMatch(html, /aria-label="Declarar cierre"/)
+})
+
 test('los encuentros sin definir y los resultados provisionales se presentan explícitamente', () => {
   const html = render(Detalle, { ...baseDetalle, consulta: { estado: 'listo', datos: { ...detalle,
     resultado_provisional: true, datos_encuentro: { modalidad: null, lugar: null, enlace: null },
   } } })
   assert.match(html, /resultado es provisional/)
-  assert.equal((html.match(/Por definir/g) ?? []).length, 3)
+  assert.equal((html.match(/Por definir/g) ?? []).length, 1)
+  assert.doesNotMatch(html, /<dt>Lugar<\/dt>|<dt>Enlace de reunión<\/dt>/)
+  const presencial = render(Detalle, { ...baseDetalle, consulta: { estado: 'listo', datos: { ...detalle,
+    datos_encuentro: { modalidad: 'PRESENCIAL', lugar: 'Biblioteca', enlace: null },
+  } } })
+  assert.match(presencial, /<dt>Lugar<\/dt><dd>Biblioteca<\/dd>/)
+  assert.doesNotMatch(presencial, /<dt>Enlace de reunión<\/dt>/)
 })
 
 test('no crea enlaces ejecutables ni interpreta el texto de participantes como HTML', () => {
@@ -195,14 +340,16 @@ test('no crea enlaces ejecutables ni interpreta el texto de participantes como H
   }
 })
 
-test('unifica el acceso en Mi panel para ambos roles sin el enlace duplicado', () => {
-  for (const rol of ['ESTUDIANTE', 'TUTOR']) {
+test('unifica el acceso en Mi panel para ambos roles en el header', async () => {
+  const { Encabezado } = await vite.ssrLoadModule('/src/shared/layout/Encabezado.tsx')
+  for (const [rol, etiqueta] of [['ESTUDIANTE', 'Estudiante'], ['TUTOR', 'Tutor']]) {
     const enlaces = navegacion.obtenerNavegacion([rol])
-    assert.equal(enlaces.filter((enlace) => enlace.etiqueta === 'Mi panel').length, 1)
+    const html = render(Encabezado, { enlaces, usuario: { etiqueta: 'Camila', rol: etiqueta } })
+    const principal = html.match(/<nav[^>]*aria-label="Navegación principal"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    assert.equal((html.match(/>Mi panel<\/a>/g) ?? []).length, 1)
+    assert.equal((principal.match(/>Mi panel<\/a>/g) ?? []).length, 1)
     assert.ok(!enlaces.some((enlace) => enlace.destino === '/mis-tutorias'))
   }
-  assert.ok(navegacion.obtenerNavegacion(['ESTUDIANTE']).some((enlace) => enlace.destino === '/panel'))
-  assert.ok(navegacion.obtenerNavegacion(['TUTOR']).some((enlace) => enlace.destino === '/solicitudes/recibidas'))
 })
 
 test('una cuenta solo estudiante no muestra el selector de participación ni opciones de tutor', () => {

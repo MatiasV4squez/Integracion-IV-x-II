@@ -1,6 +1,7 @@
 import type { Sesion } from '../../dominio/entidades/sesion';
 import type { EstadoSesion } from '../../dominio/tipos/estado-sesion';
 import { ErrorSesion } from '../../dominio/errores/error-sesion';
+import { validarEncuentro } from '../../dominio/reglas/validar-encuentro';
 import { interpretarIdentificador, validarTransicion, validarParticipante, validarEstado, validarTutor, ESTADOS_OCUPADOS } from '../../dominio/reglas/reglas-sesion';
 import type { EntradaCrearSesion, EntradaCalificarSesion, EntradaDeclararCierre, EntradaResolverConflicto, NuevaSesion } from '../contratos/entradas-sesion';
 import type { UnidadDeTrabajo, ContextoTransaccion } from '../puertos/unidad-de-trabajo.puerto';
@@ -119,6 +120,24 @@ export class GestionarSesiones {
         'El bloque o el horario de un participante ya está ocupado.',
       );
     }
+  }
+
+  async editarEncuentro(
+    idSesion: string,
+    idUsuario: string,
+    entrada: Parameters<typeof validarEncuentro>[0],
+  ): Promise<void> {
+    const id = interpretarIdentificador(idSesion, 'id_sesion');
+    const usuario = interpretarIdentificador(idUsuario, 'id_usuario');
+    await this.unidadDeTrabajo.ejecutar(async (contexto) => {
+      const sesion = await this.buscarSesion(contexto, id);
+      validarTutor(sesion, usuario);
+      validarEstado(sesion, 'CONFIRMADA');
+      const datos = validarEncuentro(entrada);
+      if (!(await contexto.sesiones.guardarEncuentroConfirmado(id, usuario, datos))) {
+        throw new ErrorSesion('CONFLICTO', 'La modalidad ya está definida o la sesión dejó de estar confirmada.');
+      }
+    });
   }
 
   async aceptarSesion(idSesion: string, idUsuario: string) {

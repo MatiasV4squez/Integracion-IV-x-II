@@ -152,8 +152,15 @@ test('registra la ruta del panel del estudiante dentro del layout compartido', a
   assert.equal((html.match(/<main\b/g) ?? []).length, 1)
 })
 
-test('el estudiante entra a las activas y el tutor a su historial desde Mi panel', async () => {
+test('el estudiante entra a las activas y el tutor a su historial desde Mi panel en el header', async () => {
+  const { Encabezado } = await vite.ssrLoadModule('/src/shared/layout/Encabezado.tsx')
   const { obtenerNavegacion } = await vite.ssrLoadModule('/src/shared/layout/configuracion-navegacion.ts')
-  assert.ok(obtenerNavegacion(['ESTUDIANTE']).some((enlace) => enlace.destino === '/panel'))
-  assert.ok(obtenerNavegacion(['TUTOR']).some((enlace) => enlace.destino === '/panel?vista=historial&rol=TUTOR'))
+  for (const [rol, destino] of [['Estudiante', '/panel'], ['Tutor', '/panel?vista=historial&amp;rol=TUTOR']]) {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Encabezado, {
+      enlaces: obtenerNavegacion([rol === 'Tutor' ? 'TUTOR' : 'ESTUDIANTE']),
+      usuario: { etiqueta: 'Camila', rol },
+    })))
+    const principal = html.match(/<nav[^>]*aria-label="Navegación principal"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    assert.equal(principal.match(/<a\b[^>]*href="([^"]+)"[^>]*>Mi panel<\/a>/)?.[1], destino, rol)
+  }
 })

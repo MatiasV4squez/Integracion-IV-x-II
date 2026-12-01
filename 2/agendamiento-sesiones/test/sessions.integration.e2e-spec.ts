@@ -20,6 +20,7 @@ import { ProcesarSesiones } from '../src/sessions/aplicacion/casos-de-uso/proces
 import { EntregarReputacion } from '../src/sessions/aplicacion/casos-de-uso/entregar-reputacion';
 import { LiberarBloques } from '../src/sessions/aplicacion/casos-de-uso/liberar-bloques';
 import { EntregarAvisosModeracion } from '../src/sessions/aplicacion/casos-de-uso/entregar-avisos-moderacion';
+import { RepositorioSesionesPrisma } from '../src/sessions/infraestructura/persistencia/repositorio-sesiones-prisma';
 
 // Pruebas de sesiones y JWT con PostgreSQL real en un esquema aislado.
 describe('Aceptar, rechazar y cancelar sesiones', () => {
@@ -297,6 +298,7 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
         new ConfigService({
           JWT_SECRET: secret,
           // Evita usar receptores reales definidos en el .env del desarrollador.
+          MATERIAS_TUTORES_URL: '',
           REPORTES_MODERACION_URL: '',
           MODERACION_INTEGRACION_SECRET: '',
         }),
@@ -574,6 +576,57 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
       expect(lista.body[0]).not.toHaveProperty('datos_encuentro');
       expect(lista.body[0]).not.toHaveProperty('acciones_disponibles');
     }
+  });
+
+  it.each(['PRESENCIAL', 'EN_LINEA'] as const)('encuentro: fija la modalidad %s y restringe su consulta', async (modalidad) => {
+    const sesion = await fixture('CONFIRMADA');
+    const ruta = `/sessions/${sesion.id_sesion}`;
+    const consultar = (credencial: string) => request(app.getHttpServer()).get(ruta)
+      .set('Authorization', `Bearer ${credencial}`);
+    const presencial = { modalidad: 'PRESENCIAL', lugar: ' Biblioteca ' };
+    const enLinea = { modalidad: 'EN_LINEA', enlace: 'https://meet.example.test/sesion' };
+    const inicio = modalidad === 'PRESENCIAL' ? presencial : enLinea;
+    const cambio = modalidad === 'PRESENCIAL' ? enLinea : presencial;
+    await act(sesion.id_sesion, 'encounter').send(inicio).expect(204);
+    await act(sesion.id_sesion, 'encounter').send(cambio).expect(409);
+    const correccion = modalidad === 'PRESENCIAL'
+      ? { modalidad, lugar: 'Sala 12', enlace: null }
+      : { modalidad, lugar: null, enlace: 'https://meet.example.test/actualizada' };
+    await act(sesion.id_sesion, 'encounter').send(correccion).expect(204);
+    await act(sesion.id_sesion, 'encounter').send(cambio).expect(409);
+    for (const credencial of [token(tutor), token(tutee), token(outsider, { roles: ['ADMINISTRADOR'] })]) {
+      const detalle = await consultar(credencial).expect(200);
+      expect(detalle.body.datos_encuentro).toEqual(correccion);
+      expect(detalle.body.estado_sesion).toBe('CONFIRMADA');
+    }
+    await consultar(token(outsider)).expect(403);
+    const historial = await request(app.getHttpServer()).get('/sessions/history/paginated')
+      .set('Authorization', `Bearer ${token(tutor)}`).expect(200);
+    expect(historial.body.items[0]).not.toHaveProperty('datos_encuentro');
+    expect(historial.body.items[0]).not.toHaveProperty('enlace');
+  });
+
+  it('encuentro: rechaza ediciones ajenas, estados distintos de confirmada y datos inválidos', async () => {
+    const sesion = await fixture('CONFIRMADA');
+    const pendiente = await fixture('PENDIENTE', '2099-06-21');
+    const datos = { modalidad: 'PRESENCIAL', lugar: 'Biblioteca' };
+    const ruta = `/sessions/${sesion.id_sesion}/encounter`;
+    await request(app.getHttpServer()).patch(ruta).send(datos).expect(401);
+    await act(sesion.id_sesion, 'encounter', tutee).send(datos).expect(403);
+    await request(app.getHttpServer()).patch(ruta)
+      .set('Authorization', `Bearer ${token(outsider, { roles: ['ADMINISTRADOR'] })}`).send(datos).expect(403);
+    await act(pendiente.id_sesion, 'encounter').send(datos).expect(409);
+    for (const invalido of [
+      { modalidad: 'PRESENCIAL', lugar: '   ' },
+      { modalidad: 'PRESENCIAL', lugar: 'a'.repeat(256) },
+      { ...datos, id_tutor: tutor },
+      { modalidad: 'EN_LINEA', enlace: 'javascript:alert(1)' },
+      { modalidad: 'EN_LINEA', enlace: 'https://cuenta:clave@example.test/' },
+      { modalidad: 'EN_LINEA', enlace: 'https://meet.example.test/', lugar: 'Biblioteca' },
+    ]) {
+      await act(sesion.id_sesion, 'encounter').send(invalido).expect(400);
+    }
+    expect(await stateOf(sesion.id_sesion)).toEqual(sesion);
   });
 
   it('recupera el enlace persistido y las calificaciones para impedir repetir la propia', async () => {
@@ -1069,6 +1122,30 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
     const session = await fixture('CONFIRMADA', '2020-01-01');
     await act(session.id_sesion, 'cancel', outsider).expect(403);
     await act(session.id_sesion, 'cancel').expect(409);
+  });
+  it.each(['UTC', 'America/Santiago'])(
+    'compara el instante de inicio sin desplazarlo por la zona horaria %s',
+    async (zona) => {
+      await prisma.$transaction(async (cliente) => {
+        await cliente.$queryRaw`SELECT set_config('TimeZone', ${zona}, true)`;
+        const [reloj] = await cliente.$queryRaw<Array<{ ahora: string }>>`
+          SELECT clock_timestamp()::text AS ahora
+        `;
+        const inicio = new Date(reloj.ahora);
+        const repositorio = new RepositorioSesionesPrisma(cliente);
+        expect(await repositorio.haComenzado(new Date(inicio.getTime() - 1000))).toBe(true);
+        expect(await repositorio.haComenzado(inicio)).toBe(true);
+        expect(await repositorio.haComenzado(new Date(inicio.getTime() + 60000))).toBe(false);
+      });
+    },
+  );
+  it.each([tutor, tutee])('impide cancelar una sesión recién iniciada al participante %s', async (usuario) => {
+    const sesion = await fixture('CONFIRMADA');
+    await prisma.sesion.update({ where: { id_sesion: sesion.id_sesion }, data: {
+      inicio: new Date(Date.now() - 1000), fin: new Date(Date.now() + 3600000),
+    } });
+    await act(sesion.id_sesion, 'cancel', usuario).expect(409);
+    expect((await stateOf(sesion.id_sesion)).estado_sesion).toBe('CONFIRMADA');
   });
   it('actualiza fecha_actualizacion y excluye la propia solicitud al aceptar', async () => {
     const session = await fixture();
@@ -2299,5 +2376,50 @@ describe('Aceptar, rechazar y cancelar sesiones', () => {
       await admin.query(`SET search_path TO "${schema}", public`);
       await admin.query(`DROP SCHEMA "${guarded}" CASCADE`);
     }
+  });
+});
+
+describe('Fechas de PostgreSQL en UTC con PrismaService', () => {
+  let prisma: PrismaService;
+  let opcionesOriginales: string | undefined;
+
+  beforeAll(async () => {
+    loadEnv({ quiet: true });
+    opcionesOriginales = process.env.PGOPTIONS;
+    process.env.PGOPTIONS = '-c timezone=America/Santiago';
+    prisma = new PrismaService(
+      new ConfigService({
+        databaseUrl: process.env.TEST_DATABASE_URL ?? getDatabaseUrl(process.env),
+      }),
+    );
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    try {
+      await prisma?.$disconnect();
+    } finally {
+      if (opcionesOriginales === undefined) delete process.env.PGOPTIONS;
+      else process.env.PGOPTIONS = opcionesOriginales;
+    }
+  });
+
+  it.each([
+    ['2026-11-28T22:10:00-03:00', '2026-11-29T01:10:00.000Z'],
+    ['2026-07-15T22:10:00-04:00', '2026-07-16T02:10:00.000Z'],
+  ])('conserva el instante de %s al leerlo con Prisma', async (entrada, esperado) => {
+    const [fila] = await prisma.$queryRaw<Array<{ instante: Date }>>`
+      SELECT ${entrada}::timestamptz AS instante
+    `;
+
+    expect(fila.instante.toISOString()).toBe(esperado);
+  });
+
+  it('abre las conexiones en UTC aunque el cliente tenga otra zona por defecto', async () => {
+    const [fila] = await prisma.$queryRaw<Array<{ zona: string }>>`
+      SELECT current_setting('TimeZone') AS zona
+    `;
+
+    expect(fila.zona).toBe('UTC');
   });
 });

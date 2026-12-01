@@ -1,6 +1,7 @@
 import type { Prisma } from '../../../generated/prisma/client';
 import type { RepositorioSesiones } from '../../aplicacion/puertos/repositorio-sesiones.puerto';
 import type { Sesion } from '../../dominio/entidades/sesion';
+import type { DatosEncuentroSesion } from '../../dominio/entidades/encuentro-sesion';
 import type { EstadoSesion } from '../../dominio/tipos/estado-sesion';
 import { ESTADOS_ACTIVOS, ESTADOS_OCUPADOS } from '../../dominio/reglas/reglas-sesion';
 import type { NuevaSesion } from '../../aplicacion/contratos/entradas-sesion';
@@ -55,6 +56,19 @@ export class RepositorioSesionesPrisma implements RepositorioSesiones {
     return this.cliente.sesion.findUnique({ where: { id_sesion: id } });
   }
 
+  async guardarEncuentroConfirmado(id: bigint, tutor: bigint, datos: DatosEncuentroSesion) {
+    const resultado = await this.cliente.sesion.updateMany({
+      where: {
+        id_sesion: id,
+        id_tutor: tutor,
+        estado_sesion: 'CONFIRMADA',
+        OR: [{ modalidad: null }, { modalidad: datos.modalidad }],
+      },
+      data: datos,
+    });
+    return resultado.count === 1;
+  }
+
   consultarHistorial(idUsuario: bigint) {
     return this.cliente.sesion.findMany({
       where: { OR: [{ id_tutee: idUsuario }, { id_tutor: idUsuario }] },
@@ -91,7 +105,7 @@ export class RepositorioSesionesPrisma implements RepositorioSesiones {
     const [resultado] = await this.cliente.$queryRaw<
       Array<{ iniciado: boolean }>
     >`
-      SELECT clock_timestamp() >= ${inicio}::timestamptz AS iniciado
+      SELECT clock_timestamp() >= ${inicio.toISOString()}::timestamptz AS iniciado
     `;
     return resultado.iniciado;
   }

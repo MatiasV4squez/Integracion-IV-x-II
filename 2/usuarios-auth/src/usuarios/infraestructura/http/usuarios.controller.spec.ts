@@ -4,6 +4,10 @@ import { RegistrarUsuarioUseCase } from '../../aplicacion/registrar-usuario.use-
 import { AuthService } from '../../../auth/aplicacion/auth.service';
 import { ConsultarDatosPublicosUseCase } from '../../aplicacion/consultar-datos-publicos.use-case';
 import { JwtAuthGuard } from '../../../auth/infraestructura/http/jwt-auth.guard';
+import {
+  ActualizarPerfilPropioUseCase,
+  ConsultarPerfilPropioUseCase,
+} from '../../aplicacion/perfil-propio.use-case';
 
 describe('UsuariosController', () => {
   let controller: UsuariosController;
@@ -18,6 +22,14 @@ describe('UsuariosController', () => {
         { provide: AuthService, useValue: auth },
         {
           provide: ConsultarDatosPublicosUseCase,
+          useValue: { ejecutar: jest.fn() },
+        },
+        {
+          provide: ConsultarPerfilPropioUseCase,
+          useValue: { ejecutar: jest.fn() },
+        },
+        {
+          provide: ActualizarPerfilPropioUseCase,
           useValue: { ejecutar: jest.fn() },
         },
       ],

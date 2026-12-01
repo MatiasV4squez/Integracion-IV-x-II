@@ -13,6 +13,8 @@ const SolicitudesRecibidasContainer = lazy(() => import('../features/sesiones/co
 const VerificacionCuentaContainer = lazy(() => import('../features/verificacion-cuenta/containers/VerificacionCuentaContainer'))
 const PanelTuteeContainer = lazy(() => import('../features/panel-tutee/containers/PanelTuteeContainer'))
 const PostulacionesAdminContainer = lazy(() => import('../features/postulaciones/containers/PostulacionesAdminContainer'))
+const ReportesAdminContainer = lazy(() => import('../features/reportes/containers/ReportesAdminContainer'))
+const TutoresRevisionAdminContainer = lazy(() => import('../features/tutores-revision/containers/TutoresRevisionAdminContainer'))
 const DashboardEstudianteContainer = lazy(() => import('../features/estudiantes/containers/DashboardEstudianteContainer'))
 const SolicitarTutoriaContainer = lazy(() => import('../features/sesiones/containers/SolicitarTutoriaContainer'))
 const PantallasEquipo = lazy(() => import('../components/PantallasEquipo'))
@@ -24,6 +26,7 @@ const InicioSesionContainer = lazy(() => import('../features/inicio-sesion/conta
 const PerfilContainer = lazy(() => import('../features/perfil/containers/PerfilContainer'))
 const InicioPublicoPage = lazy(() => import('../features/inicio-publico/pages/InicioPublicoPage'))
 const CrearReporteContainer = lazy(() => import('../features/reportes/containers/CrearReporteContainer'))
+const NotificacionesPage = lazy(() => import('../features/notificaciones/pages/NotificacionesPage'))
 const RedireccionTutorias = lazy(() => import('../features/sesiones/containers/RedireccionTutorias'))
 const DetalleTutoriaContainer = lazy(() => import('../features/sesiones/containers/DetalleTutoriaContainer'))
 
@@ -44,6 +47,7 @@ export function AppRoutes({ children }: { children?: ReactNode }) {
           <Route path="/postulacion-tutor" element={<PostulacionTutorContainer />} />
           <Route path="/perfil" element={<PerfilContainer />} />
           <Route path="/reportes/nuevo" element={<CrearReporteContainer />} />
+          <Route path="/notificaciones" element={<NotificacionesPage />} />
           <Route path="/panel/tutorias/:idSesion" element={<DetalleTutoriaContainer />} />
           <Route path="/mis-tutorias/:idSesion" element={<RedireccionTutorias />} />
         </Route>
@@ -62,6 +66,8 @@ export function AppRoutes({ children }: { children?: ReactNode }) {
         </Route>
         <Route element={<RutaProtegida roles={['ADMINISTRADOR']} />}>
           <Route path="/administracion/postulaciones" element={<PostulacionesAdminContainer />} />
+          <Route path="/administracion/reportes" element={<ReportesAdminContainer />} />
+          <Route path="/administracion/tutores-revision" element={<TutoresRevisionAdminContainer />} />
         </Route>
         {children}
         <Route path="/*" element={<PantallasEquipo />} />
