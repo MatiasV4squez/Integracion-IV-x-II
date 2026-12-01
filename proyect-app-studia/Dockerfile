@@ -22,7 +22,7 @@ FROM docker.io/library/nginx:stable-alpine
 # archivos en solo lectura, así que la configuración no se puede escribir al arrancar (igual que 2/fronted).
 ARG API_GATEWAY_URL=https://api-gateway.inf.uct.cl/api
 
-# PID y temporales en /dev/shm: en Kubero no se puede escribir ni en /var/cache/nginx ni en /run.
+# PID y temporales en /tmp (emptyDir de Kubero): con "solo lectura" no se puede escribir en /var/cache/nginx ni /run.
 COPY nginx-main.conf /etc/nginx/nginx.conf
 COPY nginx.conf /tmp/default.conf.template
 RUN envsubst '${API_GATEWAY_URL}' < /tmp/default.conf.template > /etc/nginx/conf.d/default.conf \
