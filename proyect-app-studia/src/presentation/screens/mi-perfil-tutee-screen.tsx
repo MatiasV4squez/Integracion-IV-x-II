@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { ActivarTutorCard } from '@/presentation/components/activar-tutor-card';
 import { AppButton } from '@/presentation/components/app-button';
 import { Avatar } from '@/presentation/components/avatar';
 import { Card } from '@/presentation/components/card';
@@ -14,7 +15,7 @@ import { Txt } from '@/presentation/components/txt';
 import { useAuth } from '@/presentation/hooks/use-auth';
 import { usePerfil } from '@/presentation/hooks/use-perfil';
 import { useUI } from '@/presentation/hooks/use-ui';
-import { canBeTutor, isAdmin, ROUTES } from '@/presentation/navigation/access';
+import { canBeTutor, ROUTES } from '@/presentation/navigation/access';
 import { useSessions } from '@/presentation/hooks/use-sessions';
 import { joinDetails } from '@/shared/format';
 
@@ -98,6 +99,8 @@ export default function MiPerfilTuteeScreen() {
         </View>
       )}
 
+      <ActivarTutorCard />
+
       <Card>
         {/* Quien ya es tutor (y está en modo Tutee) puede sumar materias; el resto, postular por primera vez. */}
         <Txt variant="h3">{user && canBeTutor(user.roles) ? 'Tus materias como tutor' : '¿Quieres hacer tutorías?'}</Txt>
@@ -110,10 +113,6 @@ export default function MiPerfilTuteeScreen() {
           onPress={() => router.push(ROUTES.postulacionTutor)}
         />
       </Card>
-
-      {user && isAdmin(user.roles) ? (
-        <AppButton label="Panel de administración" variant="secondary" onPress={() => router.push(ROUTES.adminPanel)} />
-      ) : null}
 
       <PreferencesCard />
 

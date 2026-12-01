@@ -9,6 +9,7 @@ import { useAuth } from '@/presentation/hooks/use-auth';
 import { useTheme } from '@/presentation/hooks/use-theme';
 import { useTutorMode } from '@/presentation/hooks/use-tutor-mode';
 import { ROUTES } from '@/presentation/navigation/access';
+import { ActivarTutorCard } from '@/presentation/components/activar-tutor-card';
 import { StudentAgendaList, StudentAgendaPanel } from '@/presentation/components/agenda-panels';
 import TutorHome from '@/presentation/screens/tutor-home';
 
@@ -84,6 +85,7 @@ export default function HomeScreen() {
           <TutorHome />
         ) : (
           <View style={styles.body}>
+            <ActivarTutorCard />
             <StudentAgendaPanel />
             <StudentAgendaList />
           </View>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { esNotaValida, validarCertificado } from './postulacion.ts';
+import { esNotaValida, rolTutorPorActivar, validarCertificado } from './postulacion.ts';
 
 describe('reglas de postulación a tutor', () => {
   const pdf = { uri: 'x', name: 'notas.pdf', size: 1000, mimeType: 'application/pdf' };
@@ -24,5 +24,14 @@ describe('reglas de postulación a tutor', () => {
     assert.equal(esNotaValida(4.9), false);
     assert.equal(esNotaValida(7.1), false);
     assert.equal(esNotaValida(5.85), false);
+  });
+});
+
+describe('rol Tutor por activar', () => {
+  it('solo con una postulación APROBADA y sin el rol en la sesión', () => {
+    assert.equal(rolTutorPorActivar([{ estado: 'APROBADA' }], false), true);
+    assert.equal(rolTutorPorActivar([{ estado: 'APROBADA' }], true), false, 'ya tiene el rol');
+    assert.equal(rolTutorPorActivar([{ estado: 'PENDIENTE' }, { estado: 'RECHAZADA' }], false), false);
+    assert.equal(rolTutorPorActivar([], false), false);
   });
 });

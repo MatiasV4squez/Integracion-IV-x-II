@@ -53,6 +53,8 @@ export const STORAGE = {
     REPORTES_ENVIADOS: 'reportes:enviados',
     /** Último aviso del servidor ya mostrado como notificación: `${ULTIMO_AVISO}:${idUsuario}`. */
     ULTIMO_AVISO: 'avisos:ultimo',
+    /** Pendientes de administración ya avisados: `${ADMIN_AVISADOS}:${idUsuario}`. */
+    ADMIN_AVISADOS: 'avisos:admin',
   },
   /** El token va a SecureStore (NFR16); estas claves solo admiten letras, números, ".", "-" y "_". */
   TOKEN_KEY: 'studia.auth_token',

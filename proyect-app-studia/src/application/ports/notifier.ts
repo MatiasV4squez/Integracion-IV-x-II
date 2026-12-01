@@ -1,4 +1,8 @@
+import type { PendientesAdmin } from '@/domain/notificaciones/admin-planner';
 import type { AvisoServidor, NotificationIntent } from '@/domain/notificaciones/planner';
+
+/** A dónde lleva un aviso tocado: una sesión o una pantalla. */
+export type DestinoAviso = { sessionId?: string; ruta?: string };
 
 /** Puerto de notificaciones locales del dispositivo (el adaptador usa expo-notifications). */
 export interface Notifier {
@@ -11,8 +15,8 @@ export interface Notifier {
   /** Claves de los avisos programados que empiezan con `prefix`. */
   listScheduled(prefix: string): Promise<string[]>;
   cancel(key: string): Promise<void>;
-  /** El usuario tocó un aviso de una sesión: entrega su id. Devuelve la función para dejar de escuchar. */
-  onOpen(handler: (sessionId: string) => void): () => void;
+  /** El usuario tocó un aviso: entrega la sesión o la pantalla que abre. Devuelve la función para dejar de escuchar. */
+  onOpen(handler: (destino: DestinoAviso) => void): () => void;
 }
 
 /** Avisos que el backend guardó para el usuario (reportes-moderacion), los más recientes primero. */
@@ -24,4 +28,10 @@ export interface AvisosServidorRepository {
 export interface UltimoAvisoStore {
   leer(userId: string): Promise<string | null>;
   guardar(userId: string, idAviso: string): Promise<void>;
+}
+
+/** Pendientes del administrador ya avisados, por usuario. */
+export interface PendientesAdminStore {
+  leer(userId: string): Promise<PendientesAdmin | null>;
+  guardar(userId: string, pendientes: PendientesAdmin): Promise<void>;
 }

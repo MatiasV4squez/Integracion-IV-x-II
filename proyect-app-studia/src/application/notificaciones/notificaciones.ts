@@ -2,7 +2,8 @@
  * Caso de uso de notificaciones: a partir de las sesiones del usuario decide qué recordatorio dejar
  * programado y qué cambios de estado avisar. No conoce Expo: usa el puerto `Notifier`.
  */
-import type { AvisosServidorRepository, Notifier, UltimoAvisoStore } from '@/application/ports/notifier';
+import type { AvisosServidorRepository, DestinoAviso, Notifier, PendientesAdminStore, UltimoAvisoStore } from '@/application/ports/notifier';
+import { planAvisosAdmin, vistosAdmin, type PendientesAdmin } from '@/domain/notificaciones/admin-planner';
 import {
   planAvisosServidor,
   planReminders,
@@ -27,12 +28,14 @@ export type NotificacionesDeps = {
   /** Avisos guardados por el backend (conflictos detectados/resueltos). Opcional: sin él solo hay avisos locales. */
   avisosServidor?: AvisosServidorRepository;
   ultimoAviso?: UltimoAvisoStore;
+  /** Pendientes del administrador ya avisados (sin él no hay avisos de administración). */
+  pendientesAdmin?: PendientesAdminStore;
 };
 
 /** Segundos de espera del aviso de prueba: da tiempo a salir de la app y verlo llegar como notificación. */
 export const PRUEBA_SEGUNDOS = 5;
 
-export function createNotificacionesService({ notifier, now = Date.now, avisosServidor, ultimoAviso }: NotificacionesDeps) {
+export function createNotificacionesService({ notifier, now = Date.now, avisosServidor, ultimoAviso, pendientesAdmin }: NotificacionesDeps) {
   /** Estados vistos en la sincronización anterior. null = aún no hay punto de partida (no se avisa nada). */
   let previous: StatusSnapshot | null = null;
   /** Recordatorios ya programados en esta ejecución (clave -> hora), para no reprogramar lo mismo. */
@@ -104,6 +107,25 @@ export function createNotificacionesService({ notifier, now = Date.now, avisosSe
         .catch(() => undefined);
       return queue;
     },
+    /**
+     * Administrador: consulta lo pendiente (postulaciones, reportes, conflictos) y avisa lo nuevo desde la última
+     * revisión. La primera vez por usuario solo marca el punto de partida. Nunca lanza.
+     */
+    syncAdmin(input: { userId: string | null; enabled: boolean; consultar: () => Promise<PendientesAdmin> }): Promise<void> {
+      queue = queue
+        .then(async () => {
+          if (!pendientesAdmin || !input.userId || !input.enabled) return;
+          const userId = input.userId;
+          const [actual, vistos] = await Promise.all([input.consultar(), pendientesAdmin.leer(userId)]);
+          const avisos = planAvisosAdmin(actual, vistos);
+          if (avisos.length > 0 && (await notifier.ensurePermission())) {
+            for (const aviso of avisos) await notifier.schedule(aviso);
+          }
+          await pendientesAdmin.guardar(userId, vistosAdmin(actual));
+        })
+        .catch(() => undefined);
+      return queue;
+    },
     /** Programa un aviso de prueba en unos segundos. Devuelve false si no hay permiso. */
     async probar(): Promise<boolean> {
       if (!(await notifier.ensurePermission())) return false;
@@ -118,7 +140,7 @@ export function createNotificacionesService({ notifier, now = Date.now, avisosSe
     },
     /** Pide el permiso del sistema (al activar la preferencia). Devuelve si quedó concedido. */
     enable: () => notifier.ensurePermission(),
-    onOpen: (handler: (sessionId: string) => void) => notifier.onOpen(handler),
+    onOpen: (handler: (destino: DestinoAviso) => void) => notifier.onOpen(handler),
   };
 }
 

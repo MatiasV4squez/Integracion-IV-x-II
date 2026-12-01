@@ -2,14 +2,17 @@ import { fetch } from 'expo/fetch';
 
 import { AppError } from '@/shared/errors';
 
+import { API_BASE } from './api-base';
+import { enviarFormulario } from './enviar-formulario';
+
 /**
  * Cliente HTTP hacia el API Gateway de los microservicios (lo usan los adaptadores de `infrastructure/http`).
  * Si EXPO_PUBLIC_API_URL no está definida, la raíz de composición (`src/di`) usa los adaptadores demo.
  *
  * EXPO_PUBLIC_API_URL es la raíz del Gateway (https://api-gateway.inf.uct.cl/api, en .env); cada
- * micro se alcanza con su prefijo (ver SERVICIOS).
+ * micro se alcanza con su prefijo (ver SERVICIOS). En la web de desarrollo pasa por el proxy de Metro (api-base.web.ts).
  */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || null;
+export const API_URL = API_BASE;
 
 export const isApiEnabled = () => API_URL !== null;
 
@@ -89,22 +92,26 @@ function withTimeout(signal: AbortSignal | undefined, ms: number) {
 async function send(method: string, path: string, opts: RequestOptions): Promise<Response> {
   if (!API_URL) throw new AppError('API no configurada (EXPO_PUBLIC_API_URL).', 0, 'NO_API');
   let response: Response;
-  // Las subidas usan el fetch de React Native: acepta archivos { uri, name, type } en FormData.
-  const doFetch = opts.form ? globalThis.fetch : fetch;
   const limit = withTimeout(opts.signal, opts.timeoutMs ?? (opts.form ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS));
+  const headers: Record<string, string> = {
+    Accept: opts.raw ? '*/*' : 'application/json',
+    // Con FormData el límite multipart lo pone quien envía: no se fija Content-Type.
+    ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+  };
   try {
-    response = (await doFetch(buildUrl(path, opts.query), {
-      method,
-      headers: {
-        Accept: opts.raw ? '*/*' : 'application/json',
-        // Con FormData el límite multipart lo pone fetch: no se fija Content-Type.
-        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-      body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
-      signal: limit.signal,
-    })) as unknown as Response;
+    response = opts.form
+      ? // Subidas de archivos: XMLHttpRequest en el celular, fetch del navegador en la web (ver enviar-formulario.ts).
+        await enviarFormulario(buildUrl(path, opts.query), { method, headers, body: opts.form, signal: limit.signal })
+      : ((await fetch(buildUrl(path, opts.query), {
+          method,
+          headers,
+          body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+          signal: limit.signal,
+        })) as unknown as Response);
   } catch (error) {
+    // Solo en desarrollo: deja en la terminal de Expo la causa real (el usuario solo ve "no pudimos conectar").
+    if (__DEV__) console.warn(`[http] ${method} ${buildUrl(path, opts.query)} falló:`, error instanceof Error ? `${error.name}: ${error.message}` : error);
     if (opts.signal?.aborted) throw error;
     if (limit.timedOut()) throw new AppError('El servidor tardó demasiado en responder. Intenta de nuevo.', 0, 'TIMEOUT');
     throw new AppError('No pudimos conectar con el servidor. Revisa tu conexión.', 0, 'NETWORK_ERROR');

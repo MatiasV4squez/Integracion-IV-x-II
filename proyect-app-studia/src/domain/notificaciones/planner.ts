@@ -20,6 +20,8 @@ export const expiryWarningKey = (sessionId: string) => `${REMINDER_PREFIX}vence:
 export type NotificationIntent = {
   key: string;
   sessionId: string;
+  /** Pantalla que se abre al tocar el aviso cuando no es de una sesión (por ejemplo, las del administrador). */
+  ruta?: string;
   title: string;
   body: string;
   at?: string;

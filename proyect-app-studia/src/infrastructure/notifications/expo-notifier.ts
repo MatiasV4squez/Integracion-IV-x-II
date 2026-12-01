@@ -52,7 +52,7 @@ export const expoNotifier: Notifier = {
     return (await Notifications.requestPermissionsAsync()).granted;
   },
 
-  async schedule({ key, sessionId, title, body, at, soft }) {
+  async schedule({ key, sessionId, ruta, title, body, at, soft }) {
     await ensureChannels();
     const channelId = soft ? CHANNEL_RECORDATORIOS : CHANNEL_AVISOS;
     await Notifications.scheduleNotificationAsync({
@@ -60,7 +60,7 @@ export const expoNotifier: Notifier = {
       content: {
         title,
         body,
-        data: { sessionId, soft: soft === true },
+        data: { sessionId, ruta: ruta ?? '', soft: soft === true },
         sound: !soft,
         // iOS: "pasivo" llega a la lista sin encender la pantalla ni sonar.
         interruptionLevel: soft ? 'passive' : 'active',
@@ -85,9 +85,11 @@ export const expoNotifier: Notifier = {
       lastHandledResponse = id;
       // La respuesta guardada persiste entre aperturas: se limpia para no volver a abrir la misma sesión.
       Notifications.clearLastNotificationResponse();
-      const sessionId = response.notification.request.content.data?.sessionId;
-      // Los avisos del servidor y el de prueba no traen sesión: solo abren la app.
-      if (typeof sessionId === 'string' && sessionId) handler(sessionId);
+      const data = response.notification.request.content.data;
+      const sessionId = typeof data?.sessionId === 'string' && data.sessionId ? data.sessionId : undefined;
+      const ruta = typeof data?.ruta === 'string' && data.ruta ? data.ruta : undefined;
+      // Los avisos del servidor y el de prueba no traen sesión ni pantalla: solo abren la app.
+      if (sessionId || ruta) handler({ sessionId, ruta });
     };
     const subscription = Notifications.addNotificationResponseReceivedListener(open);
     // App abierta desde cero al tocar el aviso: la respuesta ya llegó antes de escuchar.

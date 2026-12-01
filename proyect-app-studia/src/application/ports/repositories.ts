@@ -6,6 +6,7 @@ import type { Perfil } from '@/domain/auth/perfil';
 import type { User } from '@/domain/auth/auth';
 import type { Materia } from '@/domain/catalogo/materia';
 import type { AccionReporte, EstadoReporte, Reporte, SesionEnConflicto } from '@/domain/moderacion/moderacion';
+import type { ReputacionTutor } from '@/domain/moderacion/revision-tutores';
 import type { Certificado, Postulacion } from '@/domain/postulaciones/postulacion';
 import type { ClosureResult, MyAvailabilityBlock, Session, SolicitudInput, Tutor } from '@/domain/sesiones/session';
 import type { SessionAction } from '@/domain/sesiones/session-machine';
@@ -113,4 +114,11 @@ export interface ModeracionRepository {
   conflictos(signal?: AbortSignal): Promise<SesionEnConflicto[]>;
   /** Fija el resultado final de una sesión en conflicto (BR18). */
   resolverConflicto(idSesion: string, resultado: ClosureResult, motivo: string): Promise<void>;
+}
+
+/** Reputación de tutores en materias-tutores (para detectar a los que quedaron EN_REVISION). */
+export interface ReputacionRepository {
+  /** IDs de los tutores habilitados (vigentes) en una materia, recorriendo todas las páginas. */
+  tutoresDeMateria(idMateria: string, signal?: AbortSignal): Promise<string[]>;
+  reputacion(idTutor: string, signal?: AbortSignal): Promise<ReputacionTutor>;
 }

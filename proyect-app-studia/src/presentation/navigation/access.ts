@@ -1,7 +1,10 @@
 import type { AccountRole } from '@/domain/auth/auth';
 
-/** Modo con el que se usa la app. Un usuario con rol Tutor puede alternar entre ambos (RF03). */
-export type ActiveRole = 'tutee' | 'tutor';
+/**
+ * Modo con el que se usa la app. Un usuario con rol Tutor puede alternar entre Tutee y Tutor (RF03); una cuenta
+ * administradora entra siempre al modo Administrador (como en la web).
+ */
+export type ActiveRole = 'tutee' | 'tutor' | 'admin';
 export type TabName = 'index' | 'buscar' | 'historial' | 'perfil';
 export type RouteGroup = 'public' | 'authenticated' | 'tutor' | 'admin';
 
@@ -19,6 +22,7 @@ export const ROUTES = {
   adminReportes: '/admin/reportes',
   adminConflictos: '/admin/conflictos',
   adminCuentas: '/admin/cuentas',
+  adminTutoresRevision: '/admin/tutores-revision',
   verificarCuenta: '/verificar-cuenta',
   recuperarPassword: '/recuperar-password',
   tutorMisTutorias: '/tutor/mis-tutorias',
@@ -38,13 +42,15 @@ export function isAdmin(roles: readonly AccountRole[]): boolean {
   return hasRole(roles, 'admin');
 }
 
-/** Modo activo: solo es Tutor si lo pidió Y tiene ese rol. */
+/** Modo activo: el administrador siempre en su modo; solo es Tutor si lo pidió Y tiene ese rol. */
 export function getActiveRole(roles: readonly AccountRole[], tutorMode: boolean): ActiveRole {
+  if (isAdmin(roles)) return 'admin';
   return tutorMode && canBeTutor(roles) ? 'tutor' : 'tutee';
 }
 
-/** Pestañas visibles: el Tutor no busca tutores, los publica. */
+/** Pestañas visibles: el Tutor no busca tutores, los publica; el administrador tiene su panel en Inicio. */
 export function getVisibleTabs(role: ActiveRole): TabName[] {
+  if (role === 'admin') return ['index', 'buscar', 'perfil'];
   return role === 'tutor' ? ['index', 'historial', 'perfil'] : ['index', 'buscar', 'historial', 'perfil'];
 }
 

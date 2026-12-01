@@ -6,8 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Radius } from '@/presentation/constants/theme';
 import { useTheme } from '@/presentation/hooks/use-theme';
+import { useAuth } from '@/presentation/hooks/use-auth';
 import { useTutorMode } from '@/presentation/hooks/use-tutor-mode';
-import { getVisibleTabs, type TabName } from '@/presentation/navigation/access';
+import { getActiveRole, getVisibleTabs, type TabName } from '@/presentation/navigation/access';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -22,8 +23,11 @@ function tabIcon(active: IconName, inactive: IconName) {
 export default function TabsLayout() {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
+  const { roles } = useAuth();
   const { isTutor } = useTutorMode();
-  const visibleTabs = getVisibleTabs(isTutor ? 'tutor' : 'tutee');
+  const activeRole = getActiveRole(roles, isTutor);
+  const visibleTabs = getVisibleTabs(activeRole);
+  const admin = activeRole === 'admin';
   const hrefFor = (tab: TabName) => (visibleTabs.includes(tab) ? undefined : null);
 
   return (
@@ -54,7 +58,11 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen
         name="index"
-        options={{ title: 'Inicio', tabBarIcon: tabIcon('home', 'home-outline'), href: hrefFor('index') }}
+        options={{
+          title: admin ? 'Panel' : 'Inicio',
+          tabBarIcon: admin ? tabIcon('shield-checkmark', 'shield-checkmark-outline') : tabIcon('home', 'home-outline'),
+          href: hrefFor('index'),
+        }}
       />
       <Tabs.Screen
         name="buscar"

@@ -7,6 +7,7 @@ import { createAuthService } from '@/application/auth/auth-service';
 import { createCatalogService } from '@/application/catalogo/catalog-service';
 import { createDisponibilidadUseCases } from '@/application/disponibilidad/disponibilidad';
 import { createModeracionUseCases } from '@/application/moderacion/moderacion';
+import { createRevisionTutoresUseCases } from '@/application/moderacion/revision-tutores';
 import { createNotificacionesService } from '@/application/notificaciones/notificaciones';
 import { createPerfilUseCases } from '@/application/perfil/perfil';
 import type { TokenStorage } from '@/application/ports/storage';
@@ -15,6 +16,7 @@ import { createSesionesUseCases } from '@/application/sesiones/sesiones';
 import { createMisTutoriasUseCases } from '@/application/tutorias/mis-tutorias';
 import { createTutoriasUseCases } from '@/application/tutorias/tutorias';
 import { isTutor } from '@/domain/auth/auth';
+import type { PendientesAdmin } from '@/domain/notificaciones/admin-planner';
 import {
   createDemoCatalogoRepository,
   createDemoMisTutoriasRepository,
@@ -32,6 +34,7 @@ import { createHttpAuthGateway } from '@/infrastructure/http/http-auth-gateway';
 import { isApiEnabled as backendConfigurado, setAuthToken, setUnauthorizedHandler } from '@/infrastructure/http/http-client';
 import { createHttpModeracionRepository } from '@/infrastructure/http/moderacion-api';
 import { createHttpPerfilRepository } from '@/infrastructure/http/perfil-api';
+import { createHttpReputacionRepository } from '@/infrastructure/http/reputacion-api';
 import { createHttpPostulacionesRepository } from '@/infrastructure/http/postulaciones-api';
 import { createHttpSesionesRepository } from '@/infrastructure/http/sesiones-api';
 import { createHttpTutoresRepository } from '@/infrastructure/http/tutores-api';
@@ -105,6 +108,8 @@ export const useCases = {
   disponibilidad: createDisponibilidadUseCases({ disponibilidad: createHttpDisponibilidadRepository() }),
   postulaciones: createPostulacionesUseCases({ postulaciones, usuarios }),
   moderacion: createModeracionUseCases({ moderacion, usuarios }),
+  // Tutores en revisión (administrador): reputación real de materias-tutores.
+  revisionTutores: createRevisionTutoresUseCases({ catalogo, reputacion: createHttpReputacionRepository(), usuarios }),
   perfil: createPerfilUseCases({ perfil }),
   // Pantalla de demostración de "Mis tutorías" (sin backend todavía).
   misTutorias: createMisTutoriasUseCases({ misTutorias: createDemoMisTutoriasRepository() }),
@@ -120,7 +125,29 @@ export const notificaciones = createNotificacionesService({
       await storage.setJSON(`${STORAGE.KEYS.ULTIMO_AVISO}:${userId}`, idAviso);
     },
   },
+  pendientesAdmin: backend
+    ? {
+        leer: (userId) => storage.getJSON<PendientesAdmin>(`${STORAGE.KEYS.ADMIN_AVISADOS}:${userId}`),
+        guardar: async (userId, pendientes) => {
+          await storage.setJSON(`${STORAGE.KEYS.ADMIN_AVISADOS}:${userId}`, pendientes);
+        },
+      }
+    : undefined,
 });
+
+/** Pendientes del administrador para sus avisos: postulaciones, reportes PENDIENTE (hasta 100) y conflictos abiertos. */
+export async function pendientesAdmin(): Promise<PendientesAdmin> {
+  const [postulacionesPendientes, reportes, conflictos] = await Promise.all([
+    postulaciones.pendientes(),
+    moderacion.reportes({ estado: 'PENDIENTE', pagina: 1, limite: 100 }),
+    moderacion.conflictos(),
+  ]);
+  return {
+    postulaciones: postulacionesPendientes.map((p) => p.idPostulacion),
+    reportes: reportes.reportes.map((r) => r.idReporte),
+    conflictos: conflictos.map((c) => c.idSesion),
+  };
+}
 
 // --- Estado global (presentación) ---
 export const authStore = createAuthStore(authService);

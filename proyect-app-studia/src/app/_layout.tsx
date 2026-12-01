@@ -78,6 +78,7 @@ function RootNavigator() {
         <Stack.Screen name="admin/reportes" options={{ ...headerOptions, title: 'Reportes' }} />
         <Stack.Screen name="admin/conflictos" options={{ ...headerOptions, title: 'Conflictos' }} />
         <Stack.Screen name="admin/cuentas" options={{ ...headerOptions, title: 'Cuentas suspendidas' }} />
+        <Stack.Screen name="admin/tutores-revision" options={{ ...headerOptions, title: 'Tutores en revisión' }} />
       </Stack.Protected>
 
       {/* Solo cuentas con rol Tutor */}

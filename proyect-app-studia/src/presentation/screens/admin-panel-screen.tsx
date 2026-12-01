@@ -16,22 +16,25 @@ import { SkeletonBlock } from '@/presentation/motion/skeleton';
 import { ROUTES } from '@/presentation/navigation/access';
 
 /** Inicio del administrador: métricas de moderación, qué espera su revisión y acceso a cada módulo. */
-export default function AdminPanelScreen() {
+export default function AdminPanelScreen({ inTabs = false }: { inTabs?: boolean }) {
   const router = useRouter();
   const postulaciones = useAsync('admin:postulaciones', useCases.postulaciones.pendientes);
   const resumen = useAsync('admin:resumen', useCases.moderacion.resumen);
   const cuentas = useAsync('admin:cuentas', useCases.moderacion.cuentasSuspendidas);
+  const revision = useAsync('admin:tutores-revision', useCases.revisionTutores.tutoresEnRevision);
 
   const nPostulaciones = postulaciones.data?.postulaciones.length;
   const nPendientes = resumen.data?.reportesPorEstado.PENDIENTE;
   const nConflictos = resumen.data?.conflictos;
   const nCuentas = cuentas.data?.length;
+  const nRevision = revision.data?.tutores.length;
   const cuenta = (n: number | undefined) => (n === undefined ? '—' : String(n));
 
   const refrescar = () => {
     postulaciones.refresh();
     resumen.refresh();
     cuentas.refresh();
+    revision.refresh();
   };
 
   const modulos = [
@@ -39,14 +42,15 @@ export default function AdminPanelScreen() {
     { titulo: 'Reportes de conducta', detalle: 'Desestimar, advertir al usuario o suspender su cuenta.', n: nPendientes, ruta: ROUTES.adminReportes },
     { titulo: 'Sesiones en conflicto', detalle: 'Decidir el resultado cuando las declaraciones no coinciden.', n: nConflictos, ruta: ROUTES.adminConflictos },
     { titulo: 'Cuentas suspendidas', detalle: 'Ver y reactivar cuentas bloqueadas.', n: nCuentas, ruta: ROUTES.adminCuentas },
+    { titulo: 'Tutores en revisión', detalle: 'Tutores con promedio bajo 2,5 que esperan evaluación.', n: nRevision, ruta: ROUTES.adminTutoresRevision },
   ];
 
-  const errores = [postulaciones.error, resumen.error, cuentas.error].filter((e) => e !== undefined);
+  const errores = [postulaciones.error, resumen.error, cuentas.error, revision.error].filter((e) => e !== undefined);
 
   return (
     <ScreenContainer
-      topInset={false}
-      refreshing={postulaciones.isRefreshing || resumen.isRefreshing || cuentas.isRefreshing}
+      topInset={inTabs}
+      refreshing={postulaciones.isRefreshing || resumen.isRefreshing || cuentas.isRefreshing || revision.isRefreshing}
       onRefresh={refrescar}>
       <View style={styles.gap4}>
         <Txt variant="h1">Panel de administración</Txt>

@@ -10,6 +10,7 @@ import {
   type Certificado,
   type Postulacion,
 } from '@/domain/postulaciones/postulacion';
+import { ActivarTutorCard } from '@/presentation/components/activar-tutor-card';
 import { AppButton } from '@/presentation/components/app-button';
 import { Card } from '@/presentation/components/card';
 import { EmptyState } from '@/presentation/components/empty-state';
@@ -99,6 +100,8 @@ export default function PostulacionTutorScreen() {
           Elige una materia que hayas aprobado y adjunta tu certificado. La administración revisará tu nota antes de habilitarte como tutor.
         </Txt>
       </View>
+
+      <ActivarTutorCard />
 
       <SectionHeader title="Nueva postulación" />
       {aviso ? <NoticeBanner tone="success" title="Postulación enviada" message={aviso} /> : null}

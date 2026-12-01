@@ -150,3 +150,42 @@ describe('avisos guardados por el servidor', () => {
     assert.equal(await setupServidor([], { granted: false }).service.probar(), false);
   });
 });
+
+describe('avisos del administrador (syncAdmin)', () => {
+
+  function crear() {
+    const programados = [];
+    const guardado = new Map();
+    const service = createNotificacionesService({
+      notifier: {
+        hasPermission: async () => true,
+        ensurePermission: async () => true,
+        schedule: async (i) => void programados.push(i),
+        listScheduled: async () => [],
+        cancel: async () => undefined,
+        onOpen: () => () => undefined,
+      },
+      pendientesAdmin: { leer: async (u) => guardado.get(u) ?? null, guardar: async (u, p) => void guardado.set(u, p) },
+    });
+    return { service, programados };
+  }
+
+  it('la primera revisión no avisa; la siguiente avisa lo nuevo', async () => {
+    const { service, programados } = crear();
+    let actual = { postulaciones: ['1'], reportes: [], conflictos: [] };
+    const consultar = async () => actual;
+    await service.syncAdmin({ userId: '1', enabled: true, consultar });
+    assert.equal(programados.length, 0);
+    actual = { postulaciones: ['1', '2'], reportes: ['9'], conflictos: [] };
+    await service.syncAdmin({ userId: '1', enabled: true, consultar });
+    assert.deepEqual(programados.map((p) => p.ruta), ['/admin/postulaciones', '/admin/reportes']);
+  });
+
+  it('con las notificaciones desactivadas no consulta ni avisa', async () => {
+    const { service, programados } = crear();
+    let consultas = 0;
+    await service.syncAdmin({ userId: '1', enabled: false, consultar: async () => (consultas++, { postulaciones: [], reportes: [], conflictos: [] }) });
+    assert.equal(consultas, 0);
+    assert.equal(programados.length, 0);
+  });
+});
