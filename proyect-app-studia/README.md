@@ -68,7 +68,10 @@ En Kubero, crea la app con la imagen `ghcr.io/<propietario>/stp-app:latest`, pue
 
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/`. Dentro del clúster puede ser el Service del Gateway, p. ej. `http://stp-api-gateway:8080/api`. |
+| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/` (sin `/` final). Dentro del clúster puede ser el Service del Gateway con nombre completo, p. ej. `http://<servicio>.<namespace>.svc.cluster.local:<puerto>/api` (el resolver de nginx no usa los dominios de búsqueda, así que el nombre corto no sirve). |
+
+nginx resuelve el Gateway en cada petición, no al arrancar: si el DNS no lo encuentra, el contenedor igual inicia y
+`/healthz` responde; solo las llamadas a `/gateway-proxy/` devuelven 502.
 
 Probar la imagen en local:
 

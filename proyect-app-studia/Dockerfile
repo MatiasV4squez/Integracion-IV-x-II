@@ -21,6 +21,8 @@ FROM docker.io/library/nginx:stable-alpine
 # A dónde reenvía nginx /gateway-proxy/. En el clúster se puede apuntar al Service interno del Gateway
 # (p. ej. http://stp-api-gateway:8080/api) cambiando esta variable de entorno del contenedor.
 ENV API_GATEWAY_URL=https://api-gateway.inf.uct.cl/api
+# La imagen de nginx lee los DNS de /etc/resolv.conf y los deja en ${NGINX_LOCAL_RESOLVERS} para la plantilla.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
