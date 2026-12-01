@@ -39,8 +39,22 @@ describe('acceso por rol', () => {
     assert.equal(canAccess('admin', { isAuthenticated: false, roles: ['admin'] }), false);
   });
 
+  it('el administrador entra a su modo aunque tenga rol Tutor, con el panel en Inicio', () => {
+    assert.equal(getActiveRole(['tutee', 'admin'], false), 'admin');
+    assert.equal(getActiveRole(['tutee', 'tutor', 'admin'], true), 'admin');
+    assert.deepEqual(getVisibleTabs('admin'), ['index', 'buscar', 'perfil']);
+  });
+
   it('las rutas tienen la forma esperada', () => {
     assert.equal(ROUTES.login, '/login');
     assert.equal(ROUTES.registro, '/registro');
+    assert.equal(ROUTES.recuperarPassword, '/recuperar-password');
+  });
+
+  it('las rutas de administración cuelgan de /admin y solo las abre un administrador', () => {
+    for (const ruta of [ROUTES.adminPanel, ROUTES.adminPostulaciones, ROUTES.adminReportes, ROUTES.adminConflictos, ROUTES.adminCuentas, ROUTES.adminTutoresRevision]) {
+      assert.ok(ruta === '/admin' || ruta.startsWith('/admin/'), ruta);
+    }
+    assert.equal(canAccess('admin', { isAuthenticated: true, roles: ['tutee', 'tutor'] }), false, 'un tutor no es administrador');
   });
 });

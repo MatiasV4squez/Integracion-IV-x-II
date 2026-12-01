@@ -1,23 +1,38 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/presentation/components/app-button';
 import { Card } from '@/presentation/components/card';
-import { PseudoQr, sessionCode } from '@/presentation/components/pseudo-qr';
+import { NoticeBanner } from '@/presentation/components/notice-banner';
+import { QrCode } from '@/presentation/components/qr-code';
+import { QrScannerModal } from '@/presentation/components/qr-scanner-modal';
 import { Txt } from '@/presentation/components/txt';
 import { useUI } from '@/presentation/hooks/use-ui';
+import { buildAttendancePayload, sessionCode } from '@/domain/sesiones/attendance-qr';
 import type { Session } from '@/domain/sesiones/session';
 import { formatTime } from '@/shared/format';
 import { CHECKIN_WINDOW_MINUTES, type CheckInPhase } from '@/domain/sesiones/session-machine';
 
-type Props = { session: Session; phase: CheckInPhase; onCheckIn: () => void };
+export type ScanOutcome = { ok: boolean; text: string };
+
+type Props = {
+  session: Session;
+  phase: CheckInPhase;
+  onCheckIn: () => void;
+  /** Recibe el texto del QR escaneado y devuelve el resultado para mostrarlo bajo el botón. */
+  onScan: (raw: string) => ScanOutcome;
+};
 
 /** QR de la sesión + registro de asistencia de ambos participantes (respalda la declaración de cierre). */
-export function AttendanceCard({ session, phase, onCheckIn }: Props) {
+export function AttendanceCard({ session, phase, onCheckIn, onScan }: Props) {
   const ui = useUI();
+  const [scanning, setScanning] = useState(false);
+  const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
   const active = session.status === 'confirmada';
   const mine = session.attendance?.mine;
   const theirs = session.attendance?.theirs;
   const otherRole = session.myRole === 'tutee' ? 'Tutor' : 'Tutee';
+  const bothDone = !!mine && !!theirs;
 
   const hint =
     phase === 'early'
@@ -26,6 +41,11 @@ export function AttendanceCard({ session, phase, onCheckIn }: Props) {
         ? 'Muestra tu QR o escanea el de la otra persona para registrar la asistencia.'
         : 'El horario de la sesión ya terminó.';
 
+  const handleScanned = (raw: string) => {
+    setScanning(false);
+    setOutcome(onScan(raw));
+  };
+
   return (
     <Card style={styles.card}>
       <Txt variant="caption" color="muted" style={styles.title}>
@@ -33,13 +53,10 @@ export function AttendanceCard({ session, phase, onCheckIn }: Props) {
       </Txt>
 
       <View style={styles.tile}>
-        <PseudoQr seed={session.id} color={ui.qr} />
+        <QrCode value={buildAttendancePayload(session.id, session.myRole)} color={ui.qr} />
       </View>
       <Txt variant="caption" color="muted" style={styles.code}>
         {sessionCode(session.id)}
-      </Txt>
-      <Txt variant="caption" color="muted" style={styles.demo}>
-        Código de demostración: en la versión final lo genera el backend.
       </Txt>
 
       <View style={[styles.box, { backgroundColor: ui.surfaceAlt }]}>
@@ -50,11 +67,22 @@ export function AttendanceCard({ session, phase, onCheckIn }: Props) {
       {active ? (
         <>
           <AppButton label={mine ? '✓ Asistencia registrada' : 'Registrar mi asistencia'} disabled={!!mine || phase !== 'open'} onPress={onCheckIn} />
+          <AppButton
+            label={`Escanear el QR del ${otherRole}`}
+            variant="secondary"
+            disabled={bothDone || phase !== 'open'}
+            onPress={() => {
+              setOutcome(null);
+              setScanning(true);
+            }}
+          />
+          {outcome ? <NoticeBanner tone={outcome.ok ? 'success' : 'danger'} message={outcome.text} /> : null}
           {!mine ? (
             <Txt variant="caption" color="muted" style={styles.center}>
               {hint}
             </Txt>
           ) : null}
+          <QrScannerModal visible={scanning} onClose={() => setScanning(false)} onScanned={handleScanned} />
         </>
       ) : null}
     </Card>
@@ -79,7 +107,6 @@ const styles = StyleSheet.create({
   title: { textAlign: 'center', letterSpacing: 1.4, fontWeight: '700' },
   tile: { alignSelf: 'center', padding: 14, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1E8F0' },
   code: { textAlign: 'center', letterSpacing: 1.6 },
-  demo: { textAlign: 'center', fontStyle: 'italic' },
   center: { textAlign: 'center' },
   box: { padding: 12, borderRadius: 14, gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },

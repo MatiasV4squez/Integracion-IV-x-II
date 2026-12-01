@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla';
 
 import { AUTH } from '@/shared/app-config';
 import type { AuthService } from '@/application/auth/auth-service';
-import type { LoginInput, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
+import type { AuthErrorCode, LoginInput, RegisteredUser, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
 
 export type AuthStatus = 'hydrating' | 'unauthenticated' | 'authenticated';
 
@@ -12,13 +12,15 @@ export type AuthState = {
   lastActivityAt: number;
   /** Último error de inicio de sesión, listo para mostrar. */
   error: string | null;
+  /** Código del último error de inicio de sesión (p. ej. ACCOUNT_INACTIVE para ofrecer reenviar el enlace). */
+  errorCode: AuthErrorCode | null;
   /** Aviso informativo (por ejemplo, "tu sesión expiró"). */
   notice: string | null;
   /** Recupera la sesión guardada al abrir la app. */
   hydrate: () => Promise<void>;
   login: (input: LoginInput) => Promise<boolean>;
   logout: () => Promise<void>;
-  register: (input: RegisterInput) => Promise<ServiceResult<User>>;
+  register: (input: RegisterInput) => Promise<ServiceResult<RegisteredUser>>;
   verifyEmail: (email: string) => Promise<ServiceResult<User>>;
   /** Confirma el correo con el token del enlace (con backend). */
   confirmEmail: (token: string) => Promise<ServiceResult<null>>;
@@ -26,6 +28,12 @@ export type AuthState = {
   resendVerification: (email: string) => Promise<ServiceResult<null>>;
   /** true si la verificación del correo se hace con un enlace real (backend) y no simulada. */
   verifiesByEmailLink: boolean;
+  /** Pide el enlace para restablecer la contraseña (con backend). */
+  requestPasswordReset: (email: string) => Promise<ServiceResult<null>>;
+  /** Cambia la contraseña con el token del enlace de recuperación (con backend). */
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<ServiceResult<null>>;
+  /** true si el backend recupera contraseñas por correo. */
+  recoversPasswordByEmail: boolean;
   /** Cierra la sesión local porque el servidor rechazó el token (vencido o revocado). */
   expire: (notice: string) => Promise<void>;
   /** Registra actividad (como máximo una vez cada 30 s). */
@@ -46,6 +54,7 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     user: null,
     lastActivityAt: 0,
     error: null,
+    errorCode: null,
     notice: null,
 
     async hydrate() {
@@ -58,10 +67,10 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     },
 
     async login(input) {
-      set({ error: null, notice: null });
+      set({ error: null, errorCode: null, notice: null });
       const result = await service.login(input);
       if (!result.ok) {
-        set({ error: result.message });
+        set({ error: result.message, errorCode: result.error });
         return false;
       }
       set({ status: 'authenticated', user: result.data.user, lastActivityAt: result.data.lastActivityAt, error: null });
@@ -71,7 +80,7 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     async logout() {
       await service.logout();
       // notice: null por si el servidor respondió 401 al revocar (el token ya había vencido).
-      set({ status: 'unauthenticated', user: null, lastActivityAt: 0, error: null, notice: null });
+      set({ status: 'unauthenticated', user: null, lastActivityAt: 0, error: null, errorCode: null, notice: null });
     },
 
     register: (input) => service.register(input),
@@ -79,6 +88,9 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     resendVerification: (email) => service.resendVerification(email),
     confirmEmail: (token) => service.confirmEmail(token),
     verifiesByEmailLink: service.verifiesByEmailLink,
+    requestPasswordReset: (email) => service.requestPasswordReset(email),
+    resetPassword: (email, code, newPassword) => service.resetPassword(email, code, newPassword),
+    recoversPasswordByEmail: service.recoversPasswordByEmail,
 
     async expire(notice) {
       if (get().status !== 'authenticated') return;
@@ -101,7 +113,7 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
       }
     },
 
-    clearMessages: () => set({ error: null, notice: null }),
+    clearMessages: () => set({ error: null, errorCode: null, notice: null }),
   }));
 }
 

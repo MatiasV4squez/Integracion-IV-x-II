@@ -54,3 +54,11 @@ export function validarCertificado(certificado: Certificado | null): string | nu
 export function esNotaValida(nota: number): boolean {
   return Number.isFinite(nota) && nota >= NOTA_APROBACION.MIN && nota <= NOTA_APROBACION.MAX && Math.abs(nota * 10 - Math.round(nota * 10)) < 1e-9;
 }
+
+/**
+ * ¿Tiene una postulación aprobada pero su sesión todavía no trae el rol Tutor? El rol vive en el JWT: el backend lo
+ * asigna al aprobar, pero el token actual no cambia hasta iniciar sesión otra vez.
+ */
+export function rolTutorPorActivar(postulaciones: readonly Pick<Postulacion, 'estado'>[], tieneRolTutor: boolean): boolean {
+  return !tieneRolTutor && postulaciones.some((p) => p.estado === 'APROBADA');
+}

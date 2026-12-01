@@ -8,9 +8,11 @@
     "scheme": "proyectappstudia",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "cl.uct.studia",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "cl.uct.studia",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,7 +22,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -35,7 +37,16 @@
       ],
       "expo-web-browser",
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Studia usa la cámara solo para escanear el QR de asistencia de la otra persona.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

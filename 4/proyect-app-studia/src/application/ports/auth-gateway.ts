@@ -1,4 +1,4 @@
-import type { RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
+import type { RegisteredUser, RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
 
 /**
  * Puerto de autenticación. Adaptadores: `infrastructure/http/http-auth-gateway` (usuarios-auth vía
@@ -6,7 +6,7 @@ import type { RegisterInput, ServiceResult, User } from '@/domain/auth/auth';
  */
 export interface AuthGateway {
   login(email: string, password: string): Promise<ServiceResult<{ user: User; token: string }>>;
-  register(input: RegisterInput): Promise<ServiceResult<User>>;
+  register(input: RegisterInput): Promise<ServiceResult<RegisteredUser>>;
   /** Simula el clic en el enlace de verificación que llega por correo (RF01, BR11). */
   verifyEmail(email: string): Promise<ServiceResult<User>>;
   /** Envía (otra vez) el enlace de verificación al correo. Solo existe con backend. */
@@ -20,4 +20,11 @@ export interface AuthGateway {
   validateSession?(token: string): Promise<'valid' | 'invalid' | 'unknown'>;
   /** Confirma el correo con el token del enlace de verificación. Solo existe con backend. */
   confirmEmail?(token: string): Promise<ServiceResult<null>>;
+  /**
+   * Envía al correo un código de 6 dígitos para restablecer la contraseña. Solo existe con backend.
+   * Debe responder igual exista o no la cuenta (no revela qué correos están registrados).
+   */
+  requestPasswordReset?(email: string): Promise<ServiceResult<null>>;
+  /** Cambia la contraseña con el correo y el código recibido. Solo existe con backend. */
+  resetPassword?(email: string, code: string, newPassword: string): Promise<ServiceResult<null>>;
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { sessionCardA11yLabel } from '@/presentation/a11y/labels';
 import { Avatar } from '@/presentation/components/avatar';
 import { Card } from '@/presentation/components/card';
 import { RatingStars } from '@/presentation/components/rating-stars';
@@ -10,14 +11,14 @@ import { useUI } from '@/presentation/hooks/use-ui';
 import type { Session } from '@/domain/sesiones/session';
 import { formatDate, formatTimeRange, plural } from '@/shared/format';
 
-type Props = { session: Session; onPress?: () => void; actions?: ReactNode };
+type Props = { session: Session; onPress?: () => void; actions?: ReactNode; /** Posición en la lista (entrada escalonada). */ index?: number };
 
-export function SessionCard({ session, onPress, actions }: Props) {
+export function SessionCard({ session, onPress, actions, index }: Props) {
   const ui = useUI();
   const iAmTutee = session.myRole === 'tutee';
   const counterpart = iAmTutee ? session.tutor.name : session.tutee.name;
 
-  const label = `Sesión de ${session.subject.name}, ${session.status}`;
+  const label = sessionCardA11yLabel(session);
   const body = (
     <>
       <View style={styles.header}>
@@ -72,7 +73,7 @@ export function SessionCard({ session, onPress, actions }: Props) {
 
   if (!actions) {
     return (
-      <Card onPress={onPress} accessibilityLabel={label}>
+      <Card onPress={onPress} accessibilityLabel={label} index={index}>
         {body}
       </Card>
     );
@@ -80,7 +81,7 @@ export function SessionCard({ session, onPress, actions }: Props) {
 
   // Con acciones, solo el contenido es presionable: en web un botón no puede ir dentro de otro (<button>).
   return (
-    <Card>
+    <Card index={index}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

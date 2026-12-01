@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import type { Material, MaterialKind } from '@/domain/sesiones/session';
+import { materialA11yLabel } from '@/presentation/a11y/labels';
 import { Txt } from '@/presentation/components/txt';
 import { RADIUS } from '@/presentation/constants/ui';
 import { useUI } from '@/presentation/hooks/use-ui';
-import type { Material, MaterialKind } from '@/domain/sesiones/session';
 
 const KIND: Record<MaterialKind, { icon: string; label: string }> = {
   guia: { icon: '📘', label: 'Guía' },
@@ -20,6 +21,8 @@ export function MaterialItem({ material, onPress }: { material: Material; onPres
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={materialA11yLabel(material)}
+      accessibilityHint="Abre el material"
       onPress={onPress}
       style={({ pressed }) => [styles.row, { backgroundColor: ui.surfaceAlt, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.icon, { backgroundColor: ui.primarySoft }]}>

@@ -4,10 +4,10 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/presentation/hooks/use-auth';
+import { useNotificaciones } from '@/presentation/hooks/use-notificaciones';
 import { usePreferences } from '@/presentation/hooks/use-preferences';
 import { useUI } from '@/presentation/hooks/use-ui';
 import { canAccess } from '@/presentation/navigation/access';
-import { SessionsProvider } from '@/presentation/state/sessions-context';
 import { authStore, preferencesStore } from '@/di/container';
 
 // La pantalla de carga se mantiene hasta recuperar la sesión y las preferencias guardadas.
@@ -28,11 +28,7 @@ export default function RootLayout() {
 
   if (!ready) return null;
 
-  return (
-    <SessionsProvider>
-      <RootNavigator />
-    </SessionsProvider>
-  );
+  return <RootNavigator />;
 }
 
 /** Registra actividad al navegar y revisa la inactividad al volver a la app (NFR04). */
@@ -64,9 +60,10 @@ function RootNavigator() {
     headerShadowVisible: true,
   };
   useSessionActivity();
+  useNotificaciones();
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       {/* Cualquier usuario con sesión */}
       <Stack.Protected guard={canAccess('authenticated', session)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -76,7 +73,12 @@ function RootNavigator() {
 
       {/* Solo administradores */}
       <Stack.Protected guard={canAccess('admin', session)}>
-        <Stack.Screen name="admin/postulaciones" options={{ ...headerOptions, title: 'Administración' }} />
+        <Stack.Screen name="admin/index" options={{ ...headerOptions, title: 'Administración' }} />
+        <Stack.Screen name="admin/postulaciones" options={{ ...headerOptions, title: 'Postulaciones' }} />
+        <Stack.Screen name="admin/reportes" options={{ ...headerOptions, title: 'Reportes' }} />
+        <Stack.Screen name="admin/conflictos" options={{ ...headerOptions, title: 'Conflictos' }} />
+        <Stack.Screen name="admin/cuentas" options={{ ...headerOptions, title: 'Cuentas suspendidas' }} />
+        <Stack.Screen name="admin/tutores-revision" options={{ ...headerOptions, title: 'Tutores en revisión' }} />
       </Stack.Protected>
 
       {/* Solo cuentas con rol Tutor */}
@@ -93,6 +95,9 @@ function RootNavigator() {
 
       {/* Con o sin sesión: se abre desde el enlace del correo */}
       <Stack.Screen name="verificar-cuenta" />
+
+      {/* Con o sin sesión: se abre desde el enlace del correo o desde "¿Olvidaste tu contraseña?" */}
+      <Stack.Screen name="recuperar-password" />
     </Stack>
   );
 }

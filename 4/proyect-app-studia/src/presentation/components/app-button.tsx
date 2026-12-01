@@ -1,4 +1,7 @@
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+
+import { AnimatedPressable } from '@/presentation/motion/animated-pressable';
+import { usePressScale } from '@/presentation/motion/use-press-scale';
 
 import { Txt } from '@/presentation/components/txt';
 import { RADIUS } from '@/presentation/constants/ui';
@@ -17,6 +20,7 @@ type Props = {
 export function AppButton({ label, onPress, variant = 'primary', size = 'md', disabled = false, style }: Props) {
   const ui = useUI();
   const danger = useTone('danger');
+  const press = usePressScale();
 
   const palette = {
     primary: { bg: ui.primary, fg: ui.onPrimary, border: ui.primary },
@@ -27,21 +31,24 @@ export function AppButton({ label, onPress, variant = 'primary', size = 'md', di
   }[variant];
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[
         styles.base,
         size === 'sm' ? styles.sm : styles.md,
-        { backgroundColor: palette.bg, borderColor: palette.border, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 },
+        { backgroundColor: palette.bg, borderColor: palette.border, opacity: disabled ? 0.45 : 1 },
+        press.scaleStyle,
         style,
       ]}>
       <Txt variant="label" style={{ color: palette.fg }}>
         {label}
       </Txt>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

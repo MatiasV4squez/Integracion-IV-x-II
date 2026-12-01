@@ -8,6 +8,8 @@ export const Colors = {
     border: '#D6E2F2',
     primary: '#1467D5',
     primaryDark: '#1056B4',
+    /** Texto e iniciales en color primario sobre fondos claros/suaves (contraste AA). */
+    primaryText: '#135AB8',
     primarySoft: '#EDF4FF',
     onPrimary: '#FFFFFF',
     headerStart: '#1979F3',
@@ -23,7 +25,8 @@ export const Colors = {
     dangerBg: '#FDE4E4',
     dangerText: '#A4262C',
     tabActive: '#1467D5',
-    tabInactive: '#8A9BB5',
+    // #63779A: 4.53:1 sobre blanco (el anterior #8A9BB5 daba 2.82:1).
+    tabInactive: '#63779A',
   },
   dark: {
     background: '#0C1626',
@@ -31,8 +34,10 @@ export const Colors = {
     text: '#E8F0FB',
     textMuted: '#9DB0CC',
     border: '#24385A',
-    primary: '#4C8DF0',
+    // #2F6FD2: el texto blanco llega a 4.86:1 (el anterior #4C8DF0 daba 3.29:1).
+    primary: '#2F6FD2',
     primaryDark: '#2F6FD2',
+    primaryText: '#8DB8FF',
     primarySoft: '#16305A',
     onPrimary: '#FFFFFF',
     headerStart: '#1C5FC4',
@@ -48,7 +53,8 @@ export const Colors = {
     dangerBg: '#3F1A1C',
     dangerText: '#FF9A9F',
     tabActive: '#7FB0FF',
-    tabInactive: '#6B7F9E',
+    // #8396B5: 5.35:1 sobre la superficie oscura (el anterior #6B7F9E daba 3.95:1).
+    tabInactive: '#8396B5',
   },
 };
 

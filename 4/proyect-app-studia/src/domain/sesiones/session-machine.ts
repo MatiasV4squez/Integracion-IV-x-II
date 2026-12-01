@@ -23,7 +23,8 @@ export const CLOSURE_TIMEOUT_HOURS = 48;
 
 /** BR02: transiciones permitidas. Los estados finales no tienen salida. */
 export const TRANSITIONS: Record<SessionStatus, readonly SessionStatus[]> = {
-  pendiente: ['confirmada', 'rechazada', 'expirada'],
+  // El Tutee puede retirar su solicitud mientras sigue pendiente.
+  pendiente: ['confirmada', 'rechazada', 'expirada', 'cancelada'],
   confirmada: ['cancelada', 'pendiente_cierre'],
   pendiente_cierre: ['completada', 'no_realizada', 'inasistencia', 'en_conflicto'],
   en_conflicto: ['completada', 'no_realizada', 'inasistencia'], // solo Administrador
@@ -72,8 +73,12 @@ export function requestExpiresAt(createdAtIso: string): string {
   return new Date(ms).toISOString();
 }
 
-/** BR15: una sesión confirmada solo se cancela antes de su hora de inicio. */
-export function canCancel(status: SessionStatus, startsAtIso: string, nowIso: string): boolean {
+/**
+ * BR15: una sesión confirmada solo se cancela antes de su hora de inicio. Además, el Tutee que
+ * solicitó la sesión puede retirar la solicitud mientras sigue pendiente (como en agendamiento-sesiones).
+ */
+export function canCancel(status: SessionStatus, startsAtIso: string, nowIso: string, role?: UserRole): boolean {
+  if (status === 'pendiente') return role === 'tutee';
   return status === 'confirmada' && new Date(nowIso).getTime() < new Date(startsAtIso).getTime();
 }
 
@@ -126,6 +131,8 @@ export function getAvailableActions(ctx: ActionContext): SessionAction[] {
     case 'pendiente':
       // BR14: solo el Tutor solicitado acepta o rechaza.
       if (ctx.role === 'tutor') actions.push('aceptar', 'rechazar');
+      // El Tutee puede retirar su propia solicitud pendiente.
+      if (canCancel(ctx.status, ctx.startsAt, ctx.now, ctx.role)) actions.push('cancelar');
       break;
     case 'confirmada':
       if (canCancel(ctx.status, ctx.startsAt, ctx.now)) actions.push('cancelar');
@@ -270,12 +277,16 @@ export function respondToRequest(state: FlowState, id: string, accept: boolean):
   return moveTo(state, id, accept ? 'confirmada' : 'rechazada', { releaseBlock: !accept });
 }
 
-/** RF15 / BR15: cancelar una sesión confirmada antes de su inicio. */
+/** RF15 / BR15: cancelar una sesión confirmada antes de su inicio, o retirar una solicitud pendiente (Tutee). */
 export function cancelSession(state: FlowState, id: string): FlowResult {
   const s = find(state, id);
   if (!s) return fail('Sesión no encontrada.');
-  if (!canCancel(s.status, s.startsAt, state.clock)) {
-    return fail('Solo puedes cancelar una sesión confirmada antes de su hora de inicio.');
+  if (!canCancel(s.status, s.startsAt, state.clock, s.myRole)) {
+    return fail(
+      s.status === 'pendiente'
+        ? 'Solo el estudiante que solicitó la sesión puede retirar la solicitud pendiente.'
+        : 'Solo puedes cancelar una sesión confirmada antes de su hora de inicio.',
+    );
   }
   return moveTo(state, id, 'cancelada', { releaseBlock: true });
 }

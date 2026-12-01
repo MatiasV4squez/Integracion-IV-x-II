@@ -10,11 +10,9 @@ Funciona igual en **Windows** y **Linux** (y macOS).
 
 | Qué | Versión | Windows | Linux |
 |---|---|---|---|
-| Node.js | 22.12 o superior | instalador de [nodejs.org](https://nodejs.org) | `nvm install 22` o el gestor de paquetes |
+| Node.js | 22.13 o superior | instalador de [nodejs.org](https://nodejs.org) | `nvm install 22` o el gestor de paquetes |
 | Git | cualquiera | [git-scm.com](https://git-scm.com) | gestor de paquetes |
-| Expo Go (celular) | la de la tienda | Android / iOS | Android / iOS |
-
-Para levantar también el backend (sin contenedores), ver [`../levantar-local/README.md`](../levantar-local/README.md).
+| Expo Go (celular) | compatible con el SDK 58 | Android / iOS | Android / iOS |
 
 ## 1. Instalar
 
@@ -23,27 +21,14 @@ cd proyect-app-studia
 npm ci
 ```
 
-## 2. Elegir modo
+## 2. Backend
 
-**Modo demo (sin backend):** no hay que configurar nada. Cuentas: `alumno.demo@uct.cl` / `demo1234`.
+La App usa el API Gateway desplegado en Kubero: `https://api-gateway.inf.uct.cl/api` (archivo `.env`).
+No hay que configurar nada. Toda la comunicación pasa por el Gateway; la App no llama a ningún otro servidor.
 
-**Con backend:** crea `.env.local` a partir del ejemplo y pon la URL del API Gateway.
-
-| | Windows (PowerShell) | Linux |
-|---|---|---|
-| Copiar el ejemplo | `Copy-Item .env.example .env.local` | `cp .env.example .env.local` |
-| Ver la IP de tu PC | `ipconfig` (Adaptador Wi-Fi → Dirección IPv4) | `hostname -I` |
-
-En `.env.local`:
-
-```dotenv
-# Solo en el navegador del mismo PC:
-EXPO_PUBLIC_API_URL=http://localhost:8080/api
-# En el celular (Expo Go), con la IP de tu PC:
-# EXPO_PUBLIC_API_URL=http://192.168.1.10:8080/api
-```
-
-Después de cambiar `.env.local`, reinicia Expo.
+El Gateway solo acepta peticiones **del navegador** desde `https://fronted.inf.uct.cl` (CORS). Por eso la versión
+web llama a `/gateway-proxy` en su mismo dominio y un proxy lo reenvía al Gateway: en desarrollo el de Metro
+(`metro.config.js`) y en Kubero el de nginx (`nginx.conf`). El celular llama al Gateway directamente.
 
 ## 3. Correr
 
@@ -51,30 +36,44 @@ Después de cambiar `.env.local`, reinicia Expo.
 npx expo start
 ```
 
-- **Celular:** escanea el código QR con Expo Go (el celular y el PC en la misma red Wi-Fi).
-- **Navegador:** presiona `w` o abre http://localhost:8081.
+Escanea el código QR con Expo Go. El celular y el PC deben estar en la misma red Wi-Fi solo para cargar la App;
+los datos vienen de Kubero. Si la red no permite conexiones entre equipos (redes de universidad), usa
+`npx expo start --tunnel`.
 
-Cuentas de prueba con backend: `estudiante@alu.uct.cl` / `Estudiante123`, `tutor@alu.uct.cl` /
-`Tutor1234`, `tutor2@alu.uct.cl` / `Tutor1234`, `admin@alu.uct.cl` / `Admin1234`.
+## 4. Generar el APK
 
-## Si el celular no conecta
+Con una cuenta de [expo.dev](https://expo.dev), una sola vez `npx eas-cli login`, y después:
 
-El firewall del PC debe permitir los puertos **8081** (Expo) y **8080** (Gateway).
+```bash
+npx eas-cli build -p android --profile preview
+```
 
-| Windows (PowerShell como administrador) | Linux (Fedora) |
+El perfil `preview` de `eas.json` genera un APK que apunta al Gateway de Kubero. Al terminar, EAS entrega un
+enlace para descargarlo.
+
+## 5. Desplegar la web en Kubero (Kubernetes)
+
+Igual que los proyectos de `2/`: un `Dockerfile` de dos etapas (Node exporta el sitio con `expo export`, nginx lo
+sirve en el puerto **80**) y un workflow que publica la imagen en GHCR.
+
+| Archivo | Qué hace |
 |---|---|
-| `New-NetFirewallRule -DisplayName "Studia" -Direction Inbound -Protocol TCP -LocalPort 8080,8081 -Action Allow` | `sudo firewall-cmd --add-port=8080/tcp --add-port=8081/tcp` |
+| `Dockerfile` | Construye `dist/` y lo sirve con nginx. `EXPO_PUBLIC_API_URL` (build arg) es la raíz del Gateway. |
+| `nginx.conf` | Plantilla de nginx: SPA, caché de `/_expo/`, sonda `/healthz` y proxy `/gateway-proxy/` → Gateway. |
+| `.dockerignore` | Deja fuera `node_modules`, `.env`, `.git`, etc. |
+| `.github/workflows/app-build.yml` (raíz del repo) | En cada push a `main` que toque `4/proyect-app-studia/**`, publica `ghcr.io/<propietario>/stp-app:latest` y `:<sha>`. |
 
-Si la red no permite conexiones entre equipos (redes de universidad), usa `npx expo start --tunnel`
-para la app; el Gateway igual debe ser alcanzable desde el celular.
+En Kubero, crea la app con la imagen `ghcr.io/<propietario>/stp-app:latest`, puerto **80** y, si quieres sondas,
+`/healthz`. Variable de entorno opcional del contenedor:
 
-## Comandos
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/`. Dentro del clúster puede ser el Service del Gateway, p. ej. `http://stp-api-gateway:8080/api`. |
 
-| Comando | Qué hace |
-|---|---|
-| `npx expo start` | Servidor de desarrollo (celular y web) |
-| `npm run lint` | ESLint (incluye la regla que protege las capas de la arquitectura) |
-| `npx tsc --noEmit` | Revisión de tipos |
-| `npm test` | Pruebas (ejecutor nativo de Node, sin Jest) |
+Probar la imagen en local:
 
-Los tres últimos son los que corre el CI en cada push.
+```bash
+podman build -t stp-app .        # o docker build
+podman run --rm -p 8090:80 stp-app
+# http://localhost:8090  ·  http://localhost:8090/healthz
+```

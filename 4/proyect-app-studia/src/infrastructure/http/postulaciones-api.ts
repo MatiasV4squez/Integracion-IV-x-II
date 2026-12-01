@@ -17,9 +17,9 @@ export function createHttpPostulacionesRepository(): PostulacionesRepository {
     postular(idMateria, certificado) {
       const form = new FormData();
       form.append('idMateria', idMateria);
-      const type = certificado.name.toLowerCase().endsWith('.png') ? 'image/png' : 'application/pdf';
+      const type = certificado.mimeType ?? (certificado.name.toLowerCase().endsWith('.png') ? 'image/png' : 'application/pdf');
       if (certificado.file) form.append('certificado', certificado.file, certificado.name);
-      // En el celular, React Native sube el archivo a partir de su uri.
+      // En el celular, la red nativa sube el archivo desde su uri (ver enviar-formulario.ts).
       else form.append('certificado', { uri: certificado.uri, name: certificado.name, type } as unknown as Blob);
       return api.postForm<Postulacion>(BASE, form);
     },

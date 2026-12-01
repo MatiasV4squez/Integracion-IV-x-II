@@ -21,6 +21,11 @@ export const MOCK_USERS: MockUserRecord[] = [
     password: 'susp1234',
   },
   {
+    // Para probar el panel de administración en la demo (en producción el rol admin se asigna con un usuario semilla).
+    user: { id: 'u-admin', name: 'Admin Demo', email: 'admin.demo@uct.cl', roles: ['tutee', 'admin'], status: 'activa' },
+    password: 'admin1234',
+  },
+  {
     user: { id: 'u-inactivo', name: 'Sin Verificar', email: 'sin.verificar@alu.uct.cl', roles: ['tutee'], status: 'inactiva' },
     password: 'inac1234',
   },

@@ -43,9 +43,11 @@ export default function RegistroScreen() {
       setStep({ kind: 'sent', email: result.data.email });
       return;
     }
-    // Con backend la cuenta ya queda activa; el enlace de verificación se envía aparte.
+    // Con backend la cuenta queda inactiva y usuarios-auth ya envió el enlace al registrar.
+    // Solo si no pudo entregarlo se pide uno nuevo (reenviar otro invalidaría el primero).
     setStep({ kind: 'created', email: result.data.email });
-    await sendLink(result.data.email);
+    if (result.data.verificationLinkSent === false) await sendLink(result.data.email);
+    else setLinkNotice({ ok: true, text: `Te enviamos un enlace a ${result.data.email} para verificar tu correo.` });
   });
 
   const sendLink = async (email: string) => {
@@ -89,7 +91,7 @@ export default function RegistroScreen() {
 
       {step.kind === 'created' ? (
         <View style={styles.form}>
-          <NoticeBanner tone="success" title="Cuenta creada" message="Ya puedes iniciar sesión con tu correo y contraseña." />
+          <NoticeBanner tone="success" title="Cuenta creada" message="Tu cuenta queda inactiva hasta que abras el enlace de verificación. Después podrás iniciar sesión." />
           {linkNotice ? <NoticeBanner tone={linkNotice.ok ? 'info' : 'warning'} message={linkNotice.text} /> : null}
           <AppButton label="Ir a iniciar sesión" onPress={() => router.replace(ROUTES.login)} />
           <AppButton label="Reenviar enlace de verificación" variant="secondary" onPress={() => sendLink(step.email)} />

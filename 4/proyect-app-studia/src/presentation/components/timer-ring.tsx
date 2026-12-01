@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { DECORATIVE } from '@/presentation/a11y/props';
+
 const TICKS = 60;
 
 type Props = { size?: number; progress: number; color: string; trackColor: string; children?: ReactNode };
@@ -12,7 +14,7 @@ export function TimerRing({ size = 128, progress, color, trackColor, children }:
   return (
     <View style={{ width: size, height: size }}>
       {Array.from({ length: TICKS }, (_, i) => (
-        <View key={i} style={[styles.spoke, { width: size, height: size, transform: [{ rotate: `${(360 / TICKS) * i}deg` }] }]}>
+        <View key={i} {...DECORATIVE} style={[styles.spoke, { width: size, height: size, transform: [{ rotate: `${(360 / TICKS) * i}deg` }] }]}>
           <View style={[styles.tick, { backgroundColor: i < filled ? color : trackColor }]} />
         </View>
       ))}

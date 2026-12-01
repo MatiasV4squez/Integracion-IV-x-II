@@ -139,3 +139,61 @@ describe('registro', () => {
     assert.equal((await service.verifyEmail('nadie@uct.cl')).error, 'NOT_FOUND');
   });
 });
+
+describe('recuperar contraseña', () => {
+  // Gateway falso con los endpoints de recuperación (el mock de la demo no los tiene, como confirmEmail).
+  function setupReset() {
+    const calls = [];
+    const gateway = {
+      ...createMockAuthGateway(),
+      requestPasswordReset: async (email) => (calls.push(['request', email]), { ok: true, data: null }),
+      resetPassword: async (email, code, password) => (calls.push(['reset', email, code, password]), { ok: true, data: null }),
+    };
+    const storage = createStorageService(createMemoryStorage());
+    const service = createAuthService({ gateway, tokenStorage: createTokenStorage(createMemoryStorage()), storage });
+    return { service, calls };
+  }
+
+  it('en la demo (sin backend) avisa que no está disponible', async () => {
+    const { service } = setup();
+    assert.equal(service.recoversPasswordByEmail, false);
+    const request = await service.requestPasswordReset('alumno.demo@uct.cl');
+    assert.equal(request.ok, false);
+    assert.equal(request.error, 'NOT_FOUND');
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '123456', 'clave1234')).ok, false);
+  });
+
+  it('pide el código con el correo normalizado', async () => {
+    const { service, calls } = setupReset();
+    assert.equal(service.recoversPasswordByEmail, true);
+    assert.equal((await service.requestPasswordReset('  ANA@alu.uct.cl ')).ok, true);
+    assert.deepEqual(calls, [['request', 'ana@alu.uct.cl']]);
+  });
+
+  it('rechaza correos no institucionales sin llamar al servidor (BR11)', async () => {
+    const { service, calls } = setupReset();
+    const result = await service.requestPasswordReset('ana@gmail.com');
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'INVALID_EMAIL_DOMAIN');
+    assert.equal(calls.length, 0);
+  });
+
+  it('cambia la contraseña con el correo normalizado, el código sin espacios y una contraseña válida', async () => {
+    const { service, calls } = setupReset();
+    assert.equal((await service.resetPassword(' ANA@alu.uct.cl ', ' 123 456 ', 'clave1234')).ok, true);
+    assert.deepEqual(calls, [['reset', 'ana@alu.uct.cl', '123456', 'clave1234']]);
+  });
+
+  it('rechaza código mal formado, correo externo y contraseñas débiles sin llamar al servidor', async () => {
+    const { service, calls } = setupReset();
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '   ', 'clave1234')).error, 'TOKEN_INVALID');
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '12ab56', 'clave1234')).error, 'TOKEN_INVALID');
+    assert.equal((await service.resetPassword('ana@gmail.com', '123456', 'clave1234')).error, 'INVALID_EMAIL_DOMAIN');
+    for (const weak of ['corta1', 'sololetras', '12345678']) {
+      const result = await service.resetPassword('ana@alu.uct.cl', '123456', weak);
+      assert.equal(result.ok, false);
+      assert.equal(result.error, 'INVALID_DATA');
+    }
+    assert.equal(calls.length, 0);
+  });
+});

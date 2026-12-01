@@ -7,40 +7,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PreferencesCard } from '@/presentation/components/preferences-card';
 import { Radius, Spacing, type ThemeColors } from '@/presentation/constants/theme';
 import { initials } from '@/presentation/constants/tutorias';
-import { isApiEnabled } from '@/di/container';
 import { useAuth } from '@/presentation/hooks/use-auth';
 import { usePerfil } from '@/presentation/hooks/use-perfil';
 import { useTheme } from '@/presentation/hooks/use-theme';
 import { isAdmin, ROUTES } from '@/presentation/navigation/access';
-import { ME_AS_TUTOR } from '@/di/demo';
-import { useSessions } from '@/presentation/state/sessions-context';
+import { useSessions } from '@/presentation/hooks/use-sessions';
 import { formatDuration, minutesBetween } from '@/shared/date-time';
 import { formatDate, formatTimeRange } from '@/shared/format';
 
-// Datos de ejemplo del modo demo (sin backend).
-const DEMO_STATS = [
-  { icon: 'school-outline' as const, value: '32', label: 'Tutorías dadas' },
-  { icon: 'time-outline' as const, value: '48h', label: 'Horas totales' },
-  { icon: 'star-outline' as const, value: String(ME_AS_TUTOR.reputation), label: 'Calificación' },
-];
-
-const DEMO_SUBJECTS = ['Cálculo I', 'Cálculo II', 'Álgebra Lineal', 'Programación I'];
-
-const DEMO_AVAILABILITY = [
-  { day: 'Lunes', time: '10:00 - 12:00' },
-  { day: 'Miércoles', time: '14:00 - 16:00' },
-  { day: 'Viernes', time: '09:00 - 11:00' },
-];
-
-/**
- * Con backend, estadísticas, materias y horarios salen de las sesiones dictadas (agendamiento-sesiones)
- * y de los bloques publicados (materias-tutores).
- */
+/** Estadísticas, materias y horarios salen de las sesiones dictadas (agendamiento-sesiones) y de los bloques publicados (materias-tutores). */
 function useTutorData() {
   const { sessions, myAvailability } = useSessions();
   const { data: perfil } = usePerfil();
   return useMemo(() => {
-    if (!isApiEnabled()) return { stats: DEMO_STATS, subjects: DEMO_SUBJECTS, availability: DEMO_AVAILABILITY };
     const dictated = sessions.filter((s) => s.myRole === 'tutor' && s.status === 'completada');
     const minutes = dictated.reduce((sum, s) => sum + minutesBetween(s.startsAt, s.endsAt), 0);
     const rating = perfil?.reputation;
@@ -56,7 +35,8 @@ function useTutorData() {
   }, [sessions, myAvailability, perfil]);
 }
 
-export default function TutorProfileScreen() {
+/** Perfil PROPIO del Tutor (pestaña "Perfil" en modo tutor): estadísticas, disponibilidad, postulaciones y cuenta. El perfil público es `perfil-publico-tutor-screen`. */
+export default function MiPerfilTutorScreen() {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -75,7 +55,7 @@ export default function TutorProfileScreen() {
 
   const signOut = async () => {
     await logout();
-    router.replace('/login');
+    router.replace(ROUTES.login);
   };
 
   return (
@@ -160,10 +140,10 @@ export default function TutorProfileScreen() {
 
       {user && isAdmin(user.roles) ? (
         <Pressable
-          onPress={() => router.push(ROUTES.adminPostulaciones)}
+          onPress={() => router.push(ROUTES.adminPanel)}
           style={({ pressed }) => [styles.section, pressed && styles.pressed]}>
           <Text style={styles.sectionTitle}>Administración</Text>
-          <Text style={styles.infoLabel}>Revisar postulaciones a tutor →</Text>
+          <Text style={styles.infoLabel}>Postulaciones, reportes, conflictos y cuentas →</Text>
         </Pressable>
       ) : null}
 
@@ -194,7 +174,7 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
       marginBottom: Spacing.sm,
     },
-    avatarText: { color: colors.primary, fontWeight: '800', fontSize: 24 },
+    avatarText: { color: colors.primaryText, fontWeight: '800', fontSize: 24 },
     name: { color: colors.text, fontSize: 20, fontWeight: '800' },
     career: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
     ratingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.sm },

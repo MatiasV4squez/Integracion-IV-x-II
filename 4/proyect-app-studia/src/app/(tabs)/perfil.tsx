@@ -1,8 +1,8 @@
 import { useTutorMode } from '@/presentation/hooks/use-tutor-mode';
-import TuteeProfileScreen from '@/presentation/screens/tutee-profile-screen';
-import TutorProfileScreen from '@/presentation/screens/tutor-profile';
+import MiPerfilTuteeScreen from '@/presentation/screens/mi-perfil-tutee-screen';
+import MiPerfilTutorScreen from '@/presentation/screens/mi-perfil-tutor-screen';
 
 export default function PerfilScreen() {
   const { isTutor } = useTutorMode();
-  return isTutor ? <TutorProfileScreen /> : <TuteeProfileScreen />;
+  return isTutor ? <MiPerfilTutorScreen /> : <MiPerfilTuteeScreen />;
 }

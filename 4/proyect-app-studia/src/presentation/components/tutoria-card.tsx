@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { tutoriaCardA11yLabel } from '@/presentation/a11y/labels';
 import { Radius, Spacing, type ThemeColors } from '@/presentation/constants/theme';
 import { initials, statusBadge, statusLabel, type Tutoria } from '@/presentation/constants/tutorias';
 import { useTheme } from '@/presentation/hooks/use-theme';
@@ -11,7 +12,12 @@ export function TutoriaCard({ tutoria, onPress }: { tutoria: Tutoria; onPress: (
   const badge = statusBadge(tutoria.status, colors);
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tutoriaCardA11yLabel(tutoria)}
+      accessibilityHint="Abre el detalle de la tutoría"
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>{initials(tutoria.studentName)}</Text>
       </View>
@@ -55,7 +61,7 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: { color: colors.primary, fontWeight: '800', fontSize: 15 },
+    avatarText: { color: colors.primaryText, fontWeight: '800', fontSize: 15 },
     info: { flex: 1, marginHorizontal: Spacing.md },
     studentName: { color: colors.text, fontSize: 15, fontWeight: '700' },
     subject: { color: colors.textMuted, fontSize: 13, marginTop: 2 },

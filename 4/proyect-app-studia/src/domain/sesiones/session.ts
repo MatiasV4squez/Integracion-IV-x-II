@@ -54,6 +54,8 @@ export type Session = {
   blockId?: string;
   /** Lugar de la tutoría (presencial). */
   place?: string;
+  /** Enlace de la reunión (tutoría en línea). */
+  meetingLink?: string;
   /** Unidad o tema abordado / a abordar. */
   topic?: string;
   /** Lo que el Tutee pidió reforzar al solicitar. */

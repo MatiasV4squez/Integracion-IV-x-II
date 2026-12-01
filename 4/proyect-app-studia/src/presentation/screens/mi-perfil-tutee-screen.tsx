@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { ActivarTutorCard } from '@/presentation/components/activar-tutor-card';
 import { AppButton } from '@/presentation/components/app-button';
 import { Avatar } from '@/presentation/components/avatar';
 import { Card } from '@/presentation/components/card';
@@ -14,14 +15,14 @@ import { Txt } from '@/presentation/components/txt';
 import { useAuth } from '@/presentation/hooks/use-auth';
 import { usePerfil } from '@/presentation/hooks/use-perfil';
 import { useUI } from '@/presentation/hooks/use-ui';
-import { canBeTutor, isAdmin, ROUTES } from '@/presentation/navigation/access';
-import { useSessions } from '@/presentation/state/sessions-context';
+import { canBeTutor, ROUTES } from '@/presentation/navigation/access';
+import { useSessions } from '@/presentation/hooks/use-sessions';
 import { joinDetails } from '@/shared/format';
 
 const ACTIVE_STATUSES = ['pendiente', 'confirmada', 'pendiente_cierre'];
 
-/** Perfil del Tutee: el usuario de la sesión, con sus datos académicos y su historial como Tutee. */
-export default function TuteeProfileScreen() {
+/** Perfil PROPIO del Tutee (pestaña "Perfil" en modo tutee): el usuario de la sesión, con sus datos académicos y su historial como Tutee. */
+export default function MiPerfilTuteeScreen() {
   const ui = useUI();
   const router = useRouter();
   const { logout, user } = useAuth();
@@ -31,7 +32,7 @@ export default function TuteeProfileScreen() {
 
   const signOut = async () => {
     await logout();
-    router.replace('/login');
+    router.replace(ROUTES.login);
   };
 
   const tuteeSessions = useMemo(() => sessions.filter((s) => s.myRole === 'tutee'), [sessions]);
@@ -98,6 +99,8 @@ export default function TuteeProfileScreen() {
         </View>
       )}
 
+      <ActivarTutorCard />
+
       <Card>
         {/* Quien ya es tutor (y está en modo Tutee) puede sumar materias; el resto, postular por primera vez. */}
         <Txt variant="h3">{user && canBeTutor(user.roles) ? 'Tus materias como tutor' : '¿Quieres hacer tutorías?'}</Txt>
@@ -110,10 +113,6 @@ export default function TuteeProfileScreen() {
           onPress={() => router.push(ROUTES.postulacionTutor)}
         />
       </Card>
-
-      {user && isAdmin(user.roles) ? (
-        <AppButton label="Administración: postulaciones" variant="secondary" onPress={() => router.push(ROUTES.adminPostulaciones)} />
-      ) : null}
 
       <PreferencesCard />
 

@@ -39,13 +39,13 @@ pide todo a `src/di` y nunca importa `infrastructure`. ESLint lo hace cumplir
 | Carpeta | Qué va ahí |
 |---|---|
 | `src/domain/` | Entidades y reglas de negocio puras: `sesiones/` (tipos, máquina de estados BR02, resúmenes de agenda), `auth/` (usuario, roles, correo institucional, token), `disponibilidad/` (calendario, validación del bloque, 12/24 h), `postulaciones/` (estados, certificado, nota), `catalogo/` (materia). |
-| `src/application/ports/` | **Puertos**: interfaces que la aplicación necesita del exterior (`AuthGateway`, `StorageService`, `TokenStorage`, `CatalogoRepository`, `TutoresRepository`, `SesionesRepository`, `DisponibilidadRepository`, `PerfilRepository`, `PostulacionesRepository`, `UsuariosRepository`). |
-| `src/application/<caso>/` | **Casos de uso** por funcionalidad (`auth`, `catalogo`, `tutorias`, `sesiones`, `disponibilidad`, `postulaciones`, `perfil`). Reciben puertos por parámetro (factorías `create...`), validan con el dominio y nunca lanzan errores esperados. |
+| `src/application/ports/` | **Puertos**: interfaces que la aplicación necesita del exterior (`AuthGateway`, `StorageService`, `TokenStorage`, `CatalogoRepository`, `TutoresRepository`, `SesionesRepository`, `DisponibilidadRepository`, `PerfilRepository`, `PostulacionesRepository`, `UsuariosRepository`, `MisTutoriasRepository`). |
+| `src/application/<caso>/` | **Casos de uso** por funcionalidad (`auth`, `catalogo`, `tutorias` (búsqueda y "mis tutorías"), `sesiones`, `disponibilidad`, `postulaciones`, `perfil`). Reciben puertos por parámetro (factorías `create...`), validan con el dominio y nunca lanzan errores esperados. |
 | `src/infrastructure/http/` | Adaptadores HTTP de cada puerto hacia el API Gateway, más el cliente (`http-client.ts`: JSON, multipart, JWT, 401). |
-| `src/infrastructure/demo/` | Adaptadores demo (sin backend) y sus datos de ejemplo (`data/`). |
+| `src/infrastructure/demo/` | Adaptadores demo (sin backend) y sus datos de ejemplo (`data/`). La presentación nunca los importa directamente: siempre a través de un puerto conectado en `di/container.ts`. |
 | `src/infrastructure/storage/`, `platform/` | Almacenamiento local/seguro y descarga de archivos por plataforma. |
-| `src/di/` | `container.ts`: raíz de composición (adaptadores HTTP o demo según `EXPO_PUBLIC_API_URL`, casos de uso, estados globales). `demo.ts`: datos de ejemplo que la UI usa solo en modo demo. |
-| `src/presentation/` | `screens/`, `components/`, `hooks/`, `state/` (Zustand y contexto de sesiones), `navigation/`, `schemas/` (zod), `constants/` (tema). |
+| `src/di/` | `container.ts`: única raíz de composición (adaptadores HTTP o demo según `EXPO_PUBLIC_API_URL`, casos de uso, estados globales de Zustand). |
+| `src/presentation/` | `screens/`, `components/`, `hooks/`, `state/` (stores de Zustand), `navigation/`, `schemas/` (zod), `constants/` (tema). |
 | `src/shared/` | Utilidades sin dependencias de capa: fechas, formato, hora de Santiago, configuración, errores (`AppError`), paginación. |
 | `src/app/` | Rutas de Expo Router (archivos delgados que renderizan una pantalla). Expo exige esta ubicación. |
 
@@ -61,6 +61,8 @@ pide todo a `src/di` y nunca importa `infrastructure`. ESLint lo hace cumplir
 | `PerfilRepository` | `perfil-api` | `demo-repositories` | `perfil` |
 | `PostulacionesRepository` | `postulaciones-api` | `demo-repositories` (en memoria) | `postulaciones` |
 | `UsuariosRepository` | `usuarios-auth-api` (datos públicos) | `demo-repositories` | `postulaciones`, adaptadores |
+| `ModeracionRepository` | `moderacion-api` (reportes-moderacion, usuarios-auth, agendamiento-sesiones) ⚠️ endpoints supuestos: ver [`admin-endpoints.md`](admin-endpoints.md) | `demo-repositories` (en memoria) | `moderacion/moderacion` |
+| `MisTutoriasRepository` | — (pantalla de demostración, sin backend todavía) | `demo-repositories` | `tutorias/mis-tutorias` |
 | `StorageService`, `TokenStorage` | `storage/` (AsyncStorage, SecureStore) | — | `auth`, `catalogo` |
 
 ### Convención de resultados
@@ -75,8 +77,8 @@ tiene un mensaje para mostrar.
 4. Conectarlo en `di/container.ts` y usarlo desde la pantalla vía `useCases`.
 
 ### Conexión con los microservicios
-Con `EXPO_PUBLIC_API_URL` (raíz del API Gateway, p. ej. `http://192.168.1.10:8080/api`; ver `.env.example`)
-`di/container.ts` conecta los adaptadores HTTP; sin ella, los demo.
+Con `EXPO_PUBLIC_API_URL` (raíz del API Gateway: `https://api-gateway.inf.uct.cl/api`, en `.env`)
+`di/container.ts` conecta los adaptadores HTTP; sin ella, los demo. La App solo habla con el Gateway.
 
 - El JWT se guarda en SecureStore y el cliente HTTP lo envía en `Authorization: Bearer`.
 - Un 401 de cualquier micro cierra la sesión con un aviso (`authStore.expire`).
@@ -90,9 +92,11 @@ Con `EXPO_PUBLIC_API_URL` (raíz del API Gateway, p. ej. `http://192.168.1.10:80
 |---|---|---|
 | `authStore` | `status` (`hydrating`/`authenticated`/`unauthenticated`), `user`, `error`, `notice` | Token en SecureStore, usuario y última actividad en AsyncStorage |
 | `preferencesStore` | `theme`, `notificationsEnabled`, `tutorMode` | AsyncStorage |
+| `sessionsStore` | Sesiones, cupos reservados, horarios propios y acciones (`run`, `reload`, `remote`). Con backend recarga al iniciar/cerrar sesión (suscrito a `authStore`); sin backend los datos son fijos (`MOCK_SESSIONS`) | — (con backend vive en agendamiento-sesiones) |
 
-Al abrir la app, el layout raíz mantiene la pantalla de carga hasta que ambos terminan de leer lo guardado
-(así no se ve un parpadeo del login).
+Los tres son fábricas (`create...Store`) que reciben sus dependencias por parámetro, así se prueban con
+memoria y casos de uso falsos. Al abrir la app, el layout raíz mantiene la pantalla de carga hasta que
+`authStore` y `preferencesStore` terminan de leer lo guardado (así no se ve un parpadeo del login).
 
 ## 5. Navegación y roles
 
@@ -101,7 +105,9 @@ src/app
 ├─ _layout.tsx              Stack raíz con guardas (Stack.Protected)
 ├─ login.tsx · registro.tsx Solo sin sesión
 ├─ (tabs)/                  Con sesión: index, buscar, historial, perfil
+├─ recuperar-password.tsx   Con o sin sesión (enlace del correo o desde el login)
 ├─ detalle-sesion.tsx       Con sesión
+├─ admin/                   Solo cuentas con rol Administrador (panel, postulaciones, reportes, conflictos, cuentas)
 ├─ tutor/                   Solo cuentas con rol Tutor
 └─ publicar-disponibilidad  Solo cuentas con rol Tutor
 ```
@@ -155,19 +161,31 @@ El cargador de `scripts/` permite importar los módulos `.ts` con el alias `@/`.
   así las pruebas usan memoria y un reloj falso.
 - Los módulos que se prueban **no pueden importar React ni librerías nativas**. Por eso los adaptadores están
   separados en `infrastructure/storage/` y `infrastructure/platform/`, y la presentación los recibe desde `di/container.ts`.
+- **Capa de presentación:** se prueban los stores, los esquemas de formularios, la navegación por rol, las
+  constantes (`constants/constants.test.mjs`) y la accesibilidad (`a11y/`).
+
+### Accesibilidad de los componentes compartidos
+
+- Los textos que leen los lectores de pantalla salen de `presentation/a11y/labels.ts` (funciones puras y probadas):
+  anuncian lo mismo que se ve, sin códigos internos ni emojis.
+- Lo decorativo (emojis, iniciales del avatar, marcas del temporizador) se oculta con `DECORATIVE` de `a11y/props.ts`.
+- `Txt` con variante `h1`/`h2`/`h3` se anuncia como encabezado.
+- `a11y/contrast.test.mjs` exige contraste WCAG AA a la paleta (`UI`, `TONES`, `Colors`, avatares): 4.5:1 para texto
+  y 3:1 para lo que no es texto. Si se agrega un color nuevo para texto, hay que sumar su par a esa prueba.
 
 ## 10. Cuentas de demostración
 
 | Correo | Contraseña | Roles | Estado |
 |---|---|---|---|
 | `alumno.demo@uct.cl` | `demo1234` | Tutee y Tutor | activa |
+| `admin.demo@uct.cl` | `admin1234` | Tutee y Administrador | activa |
 | `nuevo.alumno@alu.uct.cl` | `nuevo1234` | Tutee | activa |
 | `suspendida@alu.uct.cl` | `susp1234` | Tutee | suspendida |
 | `sin.verificar@alu.uct.cl` | `inac1234` | Tutee | inactiva |
 
 ## 11. Pendiente
 
-- Pantallas del rol Administrador (la navegación ya admite el rol `admin`).
-- Migrar `SessionsProvider` a Zustand.
-- Conectar `auth-gateway` y el catálogo al API Gateway real.
-- Pantalla de recuperación de contraseña (no está en el SRS).
+- Confirmar con cada microservicio los endpoints de moderación (reportes, cuentas suspendidas y conflictos); hoy son **supuestos** (ver `docs/admin-endpoints.md`).
+- Confirmar con usuarios-auth las rutas de recuperación de contraseña (`/auth/recuperar-password` y `/auth/restablecer-password` son supuestas).
+- Agregar al SRS el requisito de recuperación de contraseña y los CU-11 (reportar usuario) y CU-12 (gestionar reportes y suspensiones).
+- Aviso local con el resultado de una postulación a tutor (RF18), que aún no se notifica.
