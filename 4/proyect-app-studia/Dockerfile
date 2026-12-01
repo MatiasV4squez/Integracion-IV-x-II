@@ -18,13 +18,14 @@ RUN test -n "$EXPO_PUBLIC_API_URL" && npx expo export --platform web --output-di
 
 FROM docker.io/library/nginx:stable-alpine
 
-# A dónde reenvía nginx /gateway-proxy/. En el clúster se puede apuntar al Service interno del Gateway
-# (p. ej. http://stp-api-gateway:8080/api) cambiando esta variable de entorno del contenedor.
-ENV API_GATEWAY_URL=https://api-gateway.inf.uct.cl/api
-# La imagen de nginx lee los DNS de /etc/resolv.conf y los deja en ${NGINX_LOCAL_RESOLVERS} para la plantilla.
-ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+# A dónde reenvía nginx /gateway-proxy/ (sin "/" final). Se fija AL CONSTRUIR: Kubero monta el sistema de
+# archivos en solo lectura, así que la configuración no se puede escribir al arrancar (igual que 2/fronted).
+ARG API_GATEWAY_URL=https://api-gateway.inf.uct.cl/api
 
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY nginx.conf /tmp/default.conf.template
+RUN envsubst '${API_GATEWAY_URL}' < /tmp/default.conf.template > /etc/nginx/conf.d/default.conf \
+    && rm /tmp/default.conf.template \
+    && grep -q "proxy_pass ${API_GATEWAY_URL}/;" /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
