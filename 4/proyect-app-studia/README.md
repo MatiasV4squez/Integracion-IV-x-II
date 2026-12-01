@@ -60,6 +60,7 @@ sirve en el puerto **80**) y un workflow que publica la imagen en GHCR.
 |---|---|
 | `Dockerfile` | Construye `dist/` y lo sirve con nginx. `EXPO_PUBLIC_API_URL` (build arg) es la raíz del Gateway. |
 | `nginx.conf` | Plantilla de nginx: SPA, caché de `/_expo/`, sonda `/healthz` y proxy `/gateway-proxy/` → Gateway. |
+| `nginx-main.conf` | `nginx.conf` principal: PID y archivos temporales en `/dev/shm` (Kubero monta el resto en solo lectura). |
 | `.dockerignore` | Deja fuera `node_modules`, `.env`, `.git`, etc. |
 | `.github/workflows/app-build.yml` (raíz del repo) | En cada push a `main` que toque `4/proyect-app-studia/**`, publica `ghcr.io/<propietario>/stp-app:latest` y `:<sha>`. |
 
