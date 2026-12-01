@@ -1,9 +1,11 @@
 /**
- * Web: el Gateway solo permite CORS desde https://fronted.inf.uct.cl. En desarrollo (`expo start --web`) las
- * llamadas van al proxy de Metro (/gateway-proxy, ver metro.config.js), que las reenvía al Gateway. El sitio
- * exportado (producción) llama al Gateway directamente.
+ * Web: el API Gateway solo permite CORS desde https://fronted.inf.uct.cl. Por eso la web llama a /gateway-proxy en
+ * su mismo dominio y ese proxy reenvía al Gateway:
+ *   - en desarrollo (`expo start --web`), el de Metro (metro.config.js);
+ *   - en la imagen de Kubero (EXPO_PUBLIC_WEB_PROXY=1, Dockerfile), el de nginx (nginx.conf).
  */
 const gateway = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || null;
+const usarProxy = __DEV__ || process.env.EXPO_PUBLIC_WEB_PROXY === '1';
 const origen = typeof window !== 'undefined' ? window.location.origin : '';
 
-export const API_BASE = gateway && __DEV__ && origen ? `${origen}/gateway-proxy` : gateway;
+export const API_BASE = gateway && usarProxy && origen ? `${origen}/gateway-proxy` : gateway;

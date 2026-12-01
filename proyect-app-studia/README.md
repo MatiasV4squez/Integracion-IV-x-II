@@ -26,8 +26,9 @@ npm ci
 La App usa el API Gateway desplegado en Kubero: `https://api-gateway.inf.uct.cl/api` (archivo `.env`).
 No hay que configurar nada. Toda la comunicación pasa por el Gateway; la App no llama a ningún otro servidor.
 
-El Gateway solo acepta peticiones **del navegador** desde `https://fronted.inf.uct.cl` (CORS), así que la versión
-web en `localhost` no puede iniciar sesión. Para probar, usa el celular (Expo Go o el APK).
+El Gateway solo acepta peticiones **del navegador** desde `https://fronted.inf.uct.cl` (CORS). Por eso la versión
+web llama a `/gateway-proxy` en su mismo dominio y un proxy lo reenvía al Gateway: en desarrollo el de Metro
+(`metro.config.js`) y en Kubero el de nginx (`nginx.conf`). El celular llama al Gateway directamente.
 
 ## 3. Correr
 
@@ -49,3 +50,30 @@ npx eas-cli build -p android --profile preview
 
 El perfil `preview` de `eas.json` genera un APK que apunta al Gateway de Kubero. Al terminar, EAS entrega un
 enlace para descargarlo.
+
+## 5. Desplegar la web en Kubero (Kubernetes)
+
+Igual que los proyectos de `2/`: un `Dockerfile` de dos etapas (Node exporta el sitio con `expo export`, nginx lo
+sirve en el puerto **80**) y un workflow que publica la imagen en GHCR.
+
+| Archivo | Qué hace |
+|---|---|
+| `Dockerfile` | Construye `dist/` y lo sirve con nginx. `EXPO_PUBLIC_API_URL` (build arg) es la raíz del Gateway. |
+| `nginx.conf` | Plantilla de nginx: SPA, caché de `/_expo/`, sonda `/healthz` y proxy `/gateway-proxy/` → Gateway. |
+| `.dockerignore` | Deja fuera `node_modules`, `.env`, `.git`, etc. |
+| `.github/workflows/app-build.yml` (raíz del repo) | En cada push a `main` que toque `4/proyect-app-studia/**`, publica `ghcr.io/<propietario>/stp-app:latest` y `:<sha>`. |
+
+En Kubero, crea la app con la imagen `ghcr.io/<propietario>/stp-app:latest`, puerto **80** y, si quieres sondas,
+`/healthz`. Variable de entorno opcional del contenedor:
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `API_GATEWAY_URL` | `https://api-gateway.inf.uct.cl/api` | A dónde reenvía nginx `/gateway-proxy/`. Dentro del clúster puede ser el Service del Gateway, p. ej. `http://stp-api-gateway:8080/api`. |
+
+Probar la imagen en local:
+
+```bash
+podman build -t stp-app .        # o docker build
+podman run --rm -p 8090:80 stp-app
+# http://localhost:8090  ·  http://localhost:8090/healthz
+```
