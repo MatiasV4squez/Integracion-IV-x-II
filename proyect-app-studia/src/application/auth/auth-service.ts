@@ -14,6 +14,8 @@ export type AuthServiceDeps = {
 };
 
 const DOMAIN_MESSAGE = 'Usa tu correo institucional (@alu.uct.cl o @uct.cl).';
+/** Código de recuperación que envía usuarios-auth: 6 dígitos. */
+export const RESET_CODE_PATTERN = /^\d{6}$/;
 const RESET_DEMO_MESSAGE = 'La recuperación de contraseña solo existe con el backend conectado.';
 const PASSWORD_POLICY_MESSAGE = `La contraseña debe tener al menos ${AUTH.PASSWORD_MIN_LENGTH} caracteres, una letra y un número.`;
 
@@ -112,14 +114,16 @@ export function createAuthService(deps: AuthServiceDeps) {
     return gateway.requestPasswordReset(normalizeEmail(email));
   }
 
-  /** Cambia la contraseña con el token del enlace (solo con backend). Aplica la misma política de contraseña que el registro. */
-  async function resetPassword(token: string, newPassword: string): Promise<ServiceResult<null>> {
+  /** Cambia la contraseña con el correo y el código de 6 dígitos (solo con backend). Misma política de contraseña que el registro. */
+  async function resetPassword(email: string, code: string, newPassword: string): Promise<ServiceResult<null>> {
     if (!gateway.resetPassword) return { ok: false, error: 'NOT_FOUND', message: RESET_DEMO_MESSAGE };
-    if (!token.trim()) return { ok: false, error: 'TOKEN_INVALID', message: 'El código de recuperación no es válido.' };
+    if (!isInstitutionalEmail(email)) return { ok: false, error: 'INVALID_EMAIL_DOMAIN', message: DOMAIN_MESSAGE };
+    const codigo = code.replace(/\s+/g, '');
+    if (!RESET_CODE_PATTERN.test(codigo)) return { ok: false, error: 'TOKEN_INVALID', message: 'El código tiene 6 dígitos.' };
     if (newPassword.length < AUTH.PASSWORD_MIN_LENGTH || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
       return { ok: false, error: 'INVALID_DATA', message: PASSWORD_POLICY_MESSAGE };
     }
-    return gateway.resetPassword(token.trim(), newPassword);
+    return gateway.resetPassword(normalizeEmail(email), codigo, newPassword);
   }
 
   /** true si el backend recupera contraseñas por correo (y no solo la demo). */

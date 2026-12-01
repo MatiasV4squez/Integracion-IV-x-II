@@ -16,7 +16,10 @@ import { useAsync } from '@/presentation/hooks/use-async';
 import { errorMessage } from '@/shared/errors';
 import { formatDateTime } from '@/shared/format';
 
-/** Administración: cuentas suspendidas (BR09) y su reactivación (RF24). */
+/**
+ * Administración: cuentas suspendidas (BR09) y su reactivación (RF24). reportes-moderacion no lista cuentas: salen de
+ * los reportes resueltos como SUSPENDIDO sin reactivar, y se reactivan con `PATCH /reportes/:id/reactivacion`.
+ */
 export default function AdminCuentasScreen() {
   const consulta = useAsync('moderacion:cuentas', useCases.moderacion.cuentasSuspendidas);
   const cuentas = consulta.data ?? [];
@@ -28,7 +31,7 @@ export default function AdminCuentasScreen() {
     setOcupado(cuenta.idUsuario);
     setResultado(null);
     try {
-      await useCases.moderacion.reactivarCuenta(cuenta.idUsuario);
+      await useCases.moderacion.reactivarCuenta(cuenta);
       setResultado({ ok: true, text: `La cuenta de ${cuenta.nombre} fue reactivada: ya puede iniciar sesión.` });
       consulta.refresh();
     } catch (e) {
@@ -58,7 +61,7 @@ export default function AdminCuentasScreen() {
         <Card key={c.idUsuario} accessibilityLabel={`Cuenta suspendida de ${c.nombre}`}>
           <Txt variant="label">{c.nombre}</Txt>
           <Txt variant="caption" color="muted">
-            {c.correo}
+            Reporte #{c.idReporte}: {c.tituloReporte}
             {c.fechaSuspension ? ` · suspendida el ${formatDateTime(c.fechaSuspension)}` : ''}
           </Txt>
           {c.motivo ? <Txt variant="small">Motivo: {c.motivo}</Txt> : null}

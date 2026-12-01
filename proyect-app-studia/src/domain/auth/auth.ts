@@ -35,7 +35,11 @@ export type AuthErrorCode =
   | 'SERVER_ERROR'
   | 'TOKEN_INVALID'
   | 'TOKEN_USED'
-  | 'TOKEN_EXPIRED';
+  | 'TOKEN_EXPIRED'
+  /** El microservicio no expone el endpoint (404 "Cannot POST ..." del Gateway): la función no está habilitada en el servidor. */
+  | 'FEATURE_UNAVAILABLE'
+  /** Demasiados intentos seguidos (429). */
+  | 'RATE_LIMITED';
 
 /** Resultado de un servicio: nunca lanza por errores esperados, así la UI siempre puede mostrar un mensaje. */
 export type ServiceResult<T> = { ok: true; data: T } | { ok: false; error: AuthErrorCode; message: string };

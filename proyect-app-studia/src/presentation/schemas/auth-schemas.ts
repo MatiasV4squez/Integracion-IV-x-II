@@ -38,10 +38,14 @@ export const registerSchema = z
 /** Paso 1 de la recuperación: pedir el enlace al correo institucional. */
 export const forgotPasswordSchema = z.object({ email: institutionalEmailSchema });
 
-/** Paso 2: código del enlace + nueva contraseña (misma política que el registro). */
+/** Paso 2: correo + código de 6 dígitos del correo + nueva contraseña (misma política que el registro). */
 export const resetPasswordSchema = z
   .object({
-    token: z.string().trim().min(1, 'Ingresa el código que te enviamos.'),
+    email: institutionalEmailSchema,
+    codigo: z
+      .string()
+      .transform((v) => v.replace(/\s+/g, ''))
+      .pipe(z.string().regex(/^\d{6}$/, 'Ingresa el código de 6 dígitos que te enviamos.')),
     password: passwordSchema,
     confirmPassword: z.string().min(1, 'Repite tu contraseña.'),
   })

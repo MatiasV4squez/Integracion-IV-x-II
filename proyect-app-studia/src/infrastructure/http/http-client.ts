@@ -114,8 +114,10 @@ async function send(method: string, path: string, opts: RequestOptions): Promise
   if (!response.ok) {
     if (response.status === 401 && authToken) onUnauthorized?.();
     // NestJS devuelve `message` como texto o, en errores de validación, como lista.
-    const body = (await response.json().catch(() => ({}))) as { message?: string | string[]; code?: string };
-    const message = Array.isArray(body.message) ? body.message.join(' ') : body.message;
+    const body = (await response.json().catch(() => ({}))) as { message?: string | string[]; code?: string; details?: unknown };
+    // Los micros con pipe propio responden un mensaje genérico y el detalle en `details` (lista de textos).
+    const details = Array.isArray(body.details) ? body.details.filter((d): d is string => typeof d === 'string') : [];
+    const message = details.length > 0 ? details.join(' ') : Array.isArray(body.message) ? body.message.join(' ') : body.message;
     throw new AppError(message ?? `Error del servidor (${response.status}).`, response.status, body.code);
   }
   return response;

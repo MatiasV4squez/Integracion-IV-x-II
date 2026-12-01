@@ -147,7 +147,7 @@ describe('recuperar contraseña', () => {
     const gateway = {
       ...createMockAuthGateway(),
       requestPasswordReset: async (email) => (calls.push(['request', email]), { ok: true, data: null }),
-      resetPassword: async (token, password) => (calls.push(['reset', token, password]), { ok: true, data: null }),
+      resetPassword: async (email, code, password) => (calls.push(['reset', email, code, password]), { ok: true, data: null }),
     };
     const storage = createStorageService(createMemoryStorage());
     const service = createAuthService({ gateway, tokenStorage: createTokenStorage(createMemoryStorage()), storage });
@@ -160,7 +160,7 @@ describe('recuperar contraseña', () => {
     const request = await service.requestPasswordReset('alumno.demo@uct.cl');
     assert.equal(request.ok, false);
     assert.equal(request.error, 'NOT_FOUND');
-    assert.equal((await service.resetPassword('abc', 'clave1234')).ok, false);
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '123456', 'clave1234')).ok, false);
   });
 
   it('pide el código con el correo normalizado', async () => {
@@ -178,17 +178,19 @@ describe('recuperar contraseña', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('cambia la contraseña con el token (sin espacios) y una contraseña válida', async () => {
+  it('cambia la contraseña con el correo normalizado, el código sin espacios y una contraseña válida', async () => {
     const { service, calls } = setupReset();
-    assert.equal((await service.resetPassword('  tok123 ', 'clave1234')).ok, true);
-    assert.deepEqual(calls, [['reset', 'tok123', 'clave1234']]);
+    assert.equal((await service.resetPassword(' ANA@alu.uct.cl ', ' 123 456 ', 'clave1234')).ok, true);
+    assert.deepEqual(calls, [['reset', 'ana@alu.uct.cl', '123456', 'clave1234']]);
   });
 
-  it('rechaza token vacío y contraseñas débiles sin llamar al servidor', async () => {
+  it('rechaza código mal formado, correo externo y contraseñas débiles sin llamar al servidor', async () => {
     const { service, calls } = setupReset();
-    assert.equal((await service.resetPassword('   ', 'clave1234')).error, 'TOKEN_INVALID');
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '   ', 'clave1234')).error, 'TOKEN_INVALID');
+    assert.equal((await service.resetPassword('ana@alu.uct.cl', '12ab56', 'clave1234')).error, 'TOKEN_INVALID');
+    assert.equal((await service.resetPassword('ana@gmail.com', '123456', 'clave1234')).error, 'INVALID_EMAIL_DOMAIN');
     for (const weak of ['corta1', 'sololetras', '12345678']) {
-      const result = await service.resetPassword('tok', weak);
+      const result = await service.resetPassword('ana@alu.uct.cl', '123456', weak);
       assert.equal(result.ok, false);
       assert.equal(result.error, 'INVALID_DATA');
     }

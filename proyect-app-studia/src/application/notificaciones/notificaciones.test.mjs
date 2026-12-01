@@ -101,3 +101,52 @@ describe('servicio de notificaciones', () => {
     assert.equal(notifier.scheduled.size, 1);
   });
 });
+
+describe('avisos guardados por el servidor', () => {
+  function setupServidor(avisos, { granted = true } = {}) {
+    const notifier = fakeNotifier({ granted });
+    const guardado = new Map();
+    const service = createNotificacionesService({
+      notifier,
+      now: () => NOW,
+      avisosServidor: { recientes: async () => avisos },
+      ultimoAviso: { leer: async (u) => guardado.get(u) ?? null, guardar: async (u, id) => void guardado.set(u, id) },
+    });
+    return { notifier, service, guardado };
+  }
+  const aviso = (id, tipo = 'CONFLICTO_RESUELTO') => ({ id, tipo, mensaje: `Mensaje ${id}`, creadoEn: '2026-03-09T09:00:00.000Z' });
+
+  it('la primera vez solo marca el punto de partida, sin mostrar el historial', async () => {
+    const { notifier, service, guardado } = setupServidor([aviso('5'), aviso('3')]);
+    await service.syncServidor({ userId: 'u1', enabled: true });
+    assert.equal(notifier.shown.length, 0);
+    assert.equal(guardado.get('u1'), '5');
+  });
+
+  it('muestra solo los avisos nuevos, del más antiguo al más nuevo, y no los repite', async () => {
+    const avisos = [aviso('5')];
+    const { notifier, service, guardado } = setupServidor(avisos);
+    guardado.set('u1', '5');
+    avisos.unshift(aviso('7', 'CONFLICTO_DETECTADO'), aviso('6'));
+    await service.syncServidor({ userId: 'u1', enabled: true });
+    assert.deepEqual(notifier.shown.map((n) => n.key), ['servidor:6', 'servidor:7']);
+    assert.equal(notifier.shown[1].title, 'Sesión en revisión');
+    await service.syncServidor({ userId: 'u1', enabled: true });
+    assert.equal(notifier.shown.length, 2);
+  });
+
+  it('sin sesión o con la preferencia apagada no consulta nada', async () => {
+    const { notifier, service, guardado } = setupServidor([aviso('9')]);
+    await service.syncServidor({ userId: null, enabled: true });
+    await service.syncServidor({ userId: 'u1', enabled: false });
+    assert.equal(guardado.size, 0);
+    assert.equal(notifier.shown.length, 0);
+  });
+
+  it('el aviso de prueba se programa en unos segundos y respeta el permiso', async () => {
+    const { notifier, service } = setupServidor([]);
+    assert.equal(await service.probar(), true);
+    assert.equal(notifier.scheduled.get('prueba'), new Date(NOW + 5000).toISOString());
+    assert.equal(await setupServidor([], { granted: false }).service.probar(), false);
+  });
+});

@@ -138,3 +138,34 @@ export function planStatusChanges(before: StatusSnapshot, sessions: Session[]): 
   }
   return out;
 }
+
+/** Aviso guardado por reportes-moderacion para el usuario (`GET /reportes-moderacion/notificaciones`). */
+export type AvisoServidor = { id: string; tipo: string; mensaje: string; creadoEn: string };
+
+export const SERVER_PREFIX = 'servidor:';
+
+const TITULO_AVISO: Record<string, string> = {
+  CONFLICTO_DETECTADO: 'Sesión en revisión',
+  CONFLICTO_RESUELTO: 'Conflicto resuelto',
+};
+
+/** Notificacion.id es un entero autoincremental (Int en Prisma). */
+const idNumerico = (id: string) => (/^\d+$/.test(id) ? Number(id) : -1);
+
+/**
+ * Avisos del servidor que aún no se mostraron. La primera vez (`ultimoVisto` null) solo se fija el punto de
+ * partida: no se inunda al usuario con el historial. Devuelve los avisos (del más antiguo al más nuevo) y el
+ * nuevo último ID visto.
+ */
+export function planAvisosServidor(avisos: AvisoServidor[], ultimoVisto: string | null): { avisos: NotificationIntent[]; ultimo: string | null } {
+  const ordenados = [...avisos].sort((a, b) => (idNumerico(a.id) < idNumerico(b.id) ? -1 : 1));
+  const maximo = ordenados.at(-1)?.id ?? ultimoVisto;
+  if (ultimoVisto === null) return { avisos: [], ultimo: maximo };
+  const desde = idNumerico(ultimoVisto);
+  return {
+    avisos: ordenados
+      .filter((a) => idNumerico(a.id) > desde)
+      .map((a) => ({ key: `${SERVER_PREFIX}${a.id}`, sessionId: '', title: TITULO_AVISO[a.tipo] ?? 'Aviso de Studia', body: a.mensaje })),
+    ultimo: maximo !== null && idNumerico(maximo) > desde ? maximo : ultimoVisto,
+  };
+}

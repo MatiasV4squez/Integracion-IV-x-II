@@ -21,10 +21,10 @@ export interface AuthGateway {
   /** Confirma el correo con el token del enlace de verificación. Solo existe con backend. */
   confirmEmail?(token: string): Promise<ServiceResult<null>>;
   /**
-   * Envía al correo el enlace/código para restablecer la contraseña. Solo existe con backend.
+   * Envía al correo un código de 6 dígitos para restablecer la contraseña. Solo existe con backend.
    * Debe responder igual exista o no la cuenta (no revela qué correos están registrados).
    */
   requestPasswordReset?(email: string): Promise<ServiceResult<null>>;
-  /** Cambia la contraseña con el token del enlace de recuperación. Solo existe con backend. */
-  resetPassword?(token: string, newPassword: string): Promise<ServiceResult<null>>;
+  /** Cambia la contraseña con el correo y el código recibido. Solo existe con backend. */
+  resetPassword?(email: string, code: string, newPassword: string): Promise<ServiceResult<null>>;
 }

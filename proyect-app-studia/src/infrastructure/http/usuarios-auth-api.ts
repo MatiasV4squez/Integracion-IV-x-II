@@ -72,18 +72,18 @@ export const verificarCorreo = (token: string) =>
   api.post<unknown>(`${SERVICIOS.usuarios}/auth/verificar-correo`, { token: token.trim() });
 
 /**
- * POST /usuarios-auth/auth/recuperar-password — envía el enlace de recuperación al correo.
- * ⚠️ Ruta y campos SUPUESTOS (siguen el patrón de verificación de correo): confirmar con el equipo de usuarios-auth.
+ * POST /usuarios-auth/auth/recuperar-password — envía un código de 6 dígitos al correo (202, misma respuesta
+ * exista o no la cuenta). Si el micro desplegado aún no tiene la ruta (404 "Cannot POST"), la app lo informa.
  */
 export const solicitarRecuperacion = (correo: string) =>
   api.post<{ mensaje: string }>(`${SERVICIOS.usuarios}/auth/recuperar-password`, { correo_institucional: correo });
 
 /**
- * POST /usuarios-auth/auth/restablecer-password — cambia la contraseña con el token del enlace.
- * ⚠️ Ruta y campos SUPUESTOS (como registrar, la contraseña viaja en `password`): confirmar con el equipo de usuarios-auth.
+ * POST /usuarios-auth/auth/restablecer-password — cambia la contraseña con el código del correo.
+ * 400 código inválido, 409 ya usado, 410 vencido, 429 demasiados intentos (el código queda bloqueado).
  */
-export const restablecerPassword = (token: string, password: string) =>
-  api.post<unknown>(`${SERVICIOS.usuarios}/auth/restablecer-password`, { token: token.trim(), password });
+export const restablecerPassword = (correo: string, codigo: string, password: string) =>
+  api.post<unknown>(`${SERVICIOS.usuarios}/auth/restablecer-password`, { correo_institucional: correo, codigo, password });
 
 /**
  * GET /usuarios-auth/usuarios?ids= — nombre, carrera, semestre y biografía de otros usuarios.

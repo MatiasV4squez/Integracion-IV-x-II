@@ -6,18 +6,15 @@ import type {
   CatalogoRepository,
   DatosPublicos,
   MisTutoriasRepository,
-  ModeracionRepository,
   PerfilRepository,
   PostulacionesRepository,
   TutoresRepository,
   UsuariosRepository,
 } from '@/application/ports/repositories';
-import { ACCIONES_REPORTE, estaPendiente, type CuentaSuspendida, type Reporte, type SesionEnConflicto } from '@/domain/moderacion/moderacion';
 import { ESTADOS_POSTULACION_ACTIVA, type Postulacion } from '@/domain/postulaciones/postulacion';
 import { AppError } from '@/shared/errors';
 import { paginate } from '@/shared/pagination';
 
-import { DEMO_CONFLICTOS, DEMO_CUENTAS_SUSPENDIDAS, DEMO_REPORTES } from './data/moderacion';
 import { ME, ME_AS_TUTOR, ME_PROFILE } from './data/sessions';
 import { SUBJECTS } from './data/subjects';
 import { getTutorById, tutorsForSubject } from './data/tutors';
@@ -98,62 +95,5 @@ export function createDemoPostulacionesRepository(deps: { getUserId: () => strin
     descargarCertificado: async () => {
       throw new Error('En la demo el certificado no se sube a ningún servidor.');
     },
-  };
-}
-
-/** Moderación en memoria (datos de `./data/moderacion`); `getUserId` entrega al administrador de la sesión. */
-export function createDemoModeracionRepository(deps: { getUserId: () => string }): ModeracionRepository {
-  let reportes: Reporte[] = DEMO_REPORTES.map((r) => ({ ...r }));
-  let cuentas: CuentaSuspendida[] = DEMO_CUENTAS_SUSPENDIDAS.map((c) => ({ ...c }));
-  let conflictos: SesionEnConflicto[] = DEMO_CONFLICTOS.map((c) => ({ ...c }));
-
-  return {
-    reportesPendientes: (signal) => mockResponse(() => reportes.filter(estaPendiente), signal),
-
-    resolverReporte: (idReporte, accion, comentario) =>
-      mockResponse(() => {
-        const actual = reportes.find((r) => r.idReporte === idReporte);
-        if (!actual) throw new AppError('No encontramos ese reporte.', 404, 'NOT_FOUND');
-        // BR10: un mismo reporte no puede resolverse más de una vez.
-        if (!estaPendiente(actual)) throw new AppError('Este reporte ya fue resuelto.', 409, 'REPORT_ALREADY_RESOLVED');
-        const resuelto: Reporte = {
-          ...actual,
-          estado: ACCIONES_REPORTE[accion].resultado,
-          fechaResolucion: new Date().toISOString(),
-          idAdministrador: deps.getUserId(),
-          comentarioResolucion: comentario || null,
-        };
-        reportes = reportes.map((r) => (r.idReporte === idReporte ? resuelto : r));
-        // RF23: suspender deja la cuenta del reportado en la lista de suspendidas (BR09).
-        if (accion === 'SUSPENDER') {
-          cuentas = [
-            {
-              idUsuario: actual.idUsuarioReportado,
-              nombre: actual.nombreReportado ?? `Usuario #${actual.idUsuarioReportado}`,
-              correo: `${actual.idUsuarioReportado}@alu.uct.cl`,
-              fechaSuspension: resuelto.fechaResolucion,
-              motivo: comentario || null,
-            },
-            ...cuentas,
-          ];
-        }
-        return resuelto;
-      }),
-
-    cuentasSuspendidas: (signal) => mockResponse(() => cuentas, signal),
-
-    reactivarCuenta: (idUsuario) =>
-      mockResponse(() => {
-        if (!cuentas.some((c) => c.idUsuario === idUsuario)) throw new AppError('Esa cuenta no está suspendida.', 404, 'NOT_FOUND');
-        cuentas = cuentas.filter((c) => c.idUsuario !== idUsuario);
-      }),
-
-    conflictos: (signal) => mockResponse(() => conflictos, signal),
-
-    resolverConflicto: (idSesion) =>
-      mockResponse(() => {
-        if (!conflictos.some((c) => c.idSesion === idSesion)) throw new AppError('Esa sesión ya no está en conflicto.', 409, 'NOT_IN_CONFLICT');
-        conflictos = conflictos.filter((c) => c.idSesion !== idSesion);
-      }),
   };
 }

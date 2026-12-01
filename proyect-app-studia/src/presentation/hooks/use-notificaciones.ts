@@ -14,7 +14,8 @@ import { ROUTES } from '@/presentation/navigation/access';
  */
 export function useNotificaciones() {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const userId = user?.id ?? null;
   const enabled = usePreferences((state) => state.notificationsEnabled);
   const sessions = useStore(sessionsStore, (state) => state.sessions);
   const loaded = useStore(sessionsStore, (state) => state.loaded);
@@ -23,14 +24,21 @@ export function useNotificaciones() {
     void notificaciones.sync({ sessions, enabled, ready: isAuthenticated && loaded });
   }, [sessions, enabled, isAuthenticated, loaded]);
 
+  // Avisos guardados por el backend (conflictos): al iniciar sesión y cada vez que se vuelve a la app.
+  useEffect(() => {
+    void notificaciones.syncServidor({ userId: isAuthenticated ? userId : null, enabled });
+  }, [isAuthenticated, userId, enabled]);
+
   // Al volver a la app se recargan las sesiones (con backend): ahí aparecen los cambios de la otra persona.
   useEffect(() => {
     if (!isAuthenticated) return;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sessionsStore.getState().reload();
+      if (state !== 'active') return;
+      void sessionsStore.getState().reload();
+      void notificaciones.syncServidor({ userId, enabled });
     });
     return () => subscription.remove();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userId, enabled]);
 
   useEffect(
     () =>

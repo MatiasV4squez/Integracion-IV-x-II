@@ -18,7 +18,6 @@ import { isTutor } from '@/domain/auth/auth';
 import {
   createDemoCatalogoRepository,
   createDemoMisTutoriasRepository,
-  createDemoModeracionRepository,
   createDemoPerfilRepository,
   createDemoPostulacionesRepository,
   createDemoTutoresRepository,
@@ -28,6 +27,7 @@ import { MOCK_NOW, MOCK_SESSIONS } from '@/infrastructure/demo/data/sessions';
 import { createMockAuthGateway } from '@/infrastructure/demo/mock-auth-gateway';
 import { createHttpCatalogoRepository } from '@/infrastructure/http/catalogo-api';
 import { createHttpDisponibilidadRepository } from '@/infrastructure/http/disponibilidad-api';
+import { createHttpAvisosServidorRepository } from '@/infrastructure/http/avisos-api';
 import { createHttpAuthGateway } from '@/infrastructure/http/http-auth-gateway';
 import { isApiEnabled as backendConfigurado, setAuthToken, setUnauthorizedHandler } from '@/infrastructure/http/http-client';
 import { createHttpModeracionRepository } from '@/infrastructure/http/moderacion-api';
@@ -82,9 +82,8 @@ const postulaciones = backend
   ? createHttpPostulacionesRepository()
   : createDemoPostulacionesRepository({ getUserId: () => authStore.getState().user?.id ?? '' });
 
-const moderacion = backend
-  ? createHttpModeracionRepository({ catalogo })
-  : createDemoModeracionRepository({ getUserId: () => authStore.getState().user?.id ?? '' });
+// Moderación (administrador): siempre contra reportes-moderacion y agendamiento-sesiones reales.
+const moderacion = createHttpModeracionRepository({ catalogo });
 
 // --- Casos de uso ---
 export const authService = createAuthService({
@@ -111,8 +110,17 @@ export const useCases = {
   misTutorias: createMisTutoriasUseCases({ misTutorias: createDemoMisTutoriasRepository() }),
 };
 
-// Avisos locales del dispositivo (recordatorio de tutorías y cambios de estado de las sesiones).
-export const notificaciones = createNotificacionesService({ notifier: expoNotifier });
+// Avisos locales del dispositivo: recordatorios, cambios de estado de las sesiones y avisos guardados por el backend.
+export const notificaciones = createNotificacionesService({
+  notifier: expoNotifier,
+  avisosServidor: backend ? createHttpAvisosServidorRepository() : undefined,
+  ultimoAviso: {
+    leer: (userId) => storage.getJSON<string>(`${STORAGE.KEYS.ULTIMO_AVISO}:${userId}`),
+    guardar: async (userId, idAviso) => {
+      await storage.setJSON(`${STORAGE.KEYS.ULTIMO_AVISO}:${userId}`, idAviso);
+    },
+  },
+});
 
 // --- Estado global (presentación) ---
 export const authStore = createAuthStore(authService);

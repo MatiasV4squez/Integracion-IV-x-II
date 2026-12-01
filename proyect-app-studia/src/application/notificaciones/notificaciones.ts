@@ -2,8 +2,9 @@
  * Caso de uso de notificaciones: a partir de las sesiones del usuario decide qué recordatorio dejar
  * programado y qué cambios de estado avisar. No conoce Expo: usa el puerto `Notifier`.
  */
-import type { Notifier } from '@/application/ports/notifier';
+import type { AvisosServidorRepository, Notifier, UltimoAvisoStore } from '@/application/ports/notifier';
 import {
+  planAvisosServidor,
   planReminders,
   planStatusChanges,
   REMINDER_PREFIX,
@@ -20,9 +21,18 @@ export type SyncInput = {
   ready: boolean;
 };
 
-export type NotificacionesDeps = { notifier: Notifier; now?: () => number };
+export type NotificacionesDeps = {
+  notifier: Notifier;
+  now?: () => number;
+  /** Avisos guardados por el backend (conflictos detectados/resueltos). Opcional: sin él solo hay avisos locales. */
+  avisosServidor?: AvisosServidorRepository;
+  ultimoAviso?: UltimoAvisoStore;
+};
 
-export function createNotificacionesService({ notifier, now = Date.now }: NotificacionesDeps) {
+/** Segundos de espera del aviso de prueba: da tiempo a salir de la app y verlo llegar como notificación. */
+export const PRUEBA_SEGUNDOS = 5;
+
+export function createNotificacionesService({ notifier, now = Date.now, avisosServidor, ultimoAviso }: NotificacionesDeps) {
   /** Estados vistos en la sincronización anterior. null = aún no hay punto de partida (no se avisa nada). */
   let previous: StatusSnapshot | null = null;
   /** Recordatorios ya programados en esta ejecución (clave -> hora), para no reprogramar lo mismo. */
@@ -74,6 +84,37 @@ export function createNotificacionesService({ notifier, now = Date.now }: Notifi
     sync(input: SyncInput): Promise<void> {
       queue = queue.then(() => apply(input)).catch(() => undefined);
       return queue;
+    },
+    /**
+     * Trae los avisos nuevos del servidor y los muestra como notificación local. La primera vez por usuario solo
+     * marca el punto de partida. Nunca lanza: si el micro no responde, se reintenta en la próxima apertura.
+     */
+    syncServidor(input: { userId: string | null; enabled: boolean }): Promise<void> {
+      queue = queue
+        .then(async () => {
+          if (!avisosServidor || !ultimoAviso || !input.userId || !input.enabled) return;
+          const userId = input.userId;
+          const [avisos, ultimo] = await Promise.all([avisosServidor.recientes(), ultimoAviso.leer(userId)]);
+          const plan = planAvisosServidor(avisos, ultimo);
+          if (plan.avisos.length > 0 && (await notifier.ensurePermission())) {
+            for (const aviso of plan.avisos) await notifier.schedule(aviso);
+          }
+          if (plan.ultimo !== null && plan.ultimo !== ultimo) await ultimoAviso.guardar(userId, plan.ultimo);
+        })
+        .catch(() => undefined);
+      return queue;
+    },
+    /** Programa un aviso de prueba en unos segundos. Devuelve false si no hay permiso. */
+    async probar(): Promise<boolean> {
+      if (!(await notifier.ensurePermission())) return false;
+      await notifier.schedule({
+        key: 'prueba',
+        sessionId: '',
+        title: 'Notificaciones activas',
+        body: 'Así te avisaremos de solicitudes, confirmaciones y recordatorios de tus tutorías.',
+        at: new Date(now() + PRUEBA_SEGUNDOS * 1000).toISOString(),
+      });
+      return true;
     },
     /** Pide el permiso del sistema (al activar la preferencia). Devuelve si quedó concedido. */
     enable: () => notifier.ensurePermission(),

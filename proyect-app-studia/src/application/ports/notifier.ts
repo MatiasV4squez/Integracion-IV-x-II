@@ -1,4 +1,4 @@
-import type { NotificationIntent } from '@/domain/notificaciones/planner';
+import type { AvisoServidor, NotificationIntent } from '@/domain/notificaciones/planner';
 
 /** Puerto de notificaciones locales del dispositivo (el adaptador usa expo-notifications). */
 export interface Notifier {
@@ -11,6 +11,17 @@ export interface Notifier {
   /** Claves de los avisos programados que empiezan con `prefix`. */
   listScheduled(prefix: string): Promise<string[]>;
   cancel(key: string): Promise<void>;
-  /** El usuario tocó un aviso: entrega el id de la sesión. Devuelve la función para dejar de escuchar. */
+  /** El usuario tocó un aviso de una sesión: entrega su id. Devuelve la función para dejar de escuchar. */
   onOpen(handler: (sessionId: string) => void): () => void;
+}
+
+/** Avisos que el backend guardó para el usuario (reportes-moderacion), los más recientes primero. */
+export interface AvisosServidorRepository {
+  recientes(signal?: AbortSignal): Promise<AvisoServidor[]>;
+}
+
+/** Último aviso del servidor ya mostrado, por usuario (para no repetirlos entre aperturas de la app). */
+export interface UltimoAvisoStore {
+  leer(userId: string): Promise<string | null>;
+  guardar(userId: string, idAviso: string): Promise<void>;
 }

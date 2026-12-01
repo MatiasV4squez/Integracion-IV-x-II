@@ -5,7 +5,7 @@
 import type { Perfil } from '@/domain/auth/perfil';
 import type { User } from '@/domain/auth/auth';
 import type { Materia } from '@/domain/catalogo/materia';
-import type { AccionReporte, CuentaSuspendida, Reporte, SesionEnConflicto } from '@/domain/moderacion/moderacion';
+import type { AccionReporte, EstadoReporte, Reporte, SesionEnConflicto } from '@/domain/moderacion/moderacion';
 import type { Certificado, Postulacion } from '@/domain/postulaciones/postulacion';
 import type { ClosureResult, MyAvailabilityBlock, Session, SolicitudInput, Tutor } from '@/domain/sesiones/session';
 import type { SessionAction } from '@/domain/sesiones/session-machine';
@@ -94,18 +94,23 @@ export interface MisTutoriasRepository {
 }
 
 /**
- * Moderación del rol Administrador: reportes de conducta (reportes-moderacion), cuentas suspendidas
- * (usuarios-auth) y sesiones en conflicto (agendamiento-sesiones). Solo responden a cuentas admin.
+ * Moderación del rol Administrador. Contrato real del API Gateway:
+ * - reportes-moderacion: `GET /reportes/admin` (reportes paginados + `conflictos_sesion`),
+ *   `PATCH /reportes/:id/resolucion` y `PATCH /reportes/:id/reactivacion`.
+ * - agendamiento-sesiones: `PATCH /sessions/:id/resolve-conflict`.
+ * Solo responden a cuentas con rol ADMINISTRADOR (403 en otro caso).
  */
+export type PaginaReportes = { reportes: Reporte[]; pagina: number; totalPaginas: number; total: number };
+
 export interface ModeracionRepository {
-  /** Reportes en estado Pendiente de revisión, del más antiguo al más nuevo. */
-  reportesPendientes(signal?: AbortSignal): Promise<Reporte[]>;
-  /** Desestima, marca al usuario reportado o suspende su cuenta (RF23). Un reporte se resuelve una sola vez (BR10). */
+  /** Reportes (del más nuevo al más antiguo), opcionalmente filtrados por estado. Máximo 100 por página. */
+  reportes(filtro: { estado?: EstadoReporte; pagina?: number; limite?: number }, signal?: AbortSignal): Promise<PaginaReportes>;
+  /** Desestima, advierte al usuario reportado o suspende su cuenta (RF23). Un reporte se resuelve una sola vez (BR10). */
   resolverReporte(idReporte: string, accion: AccionReporte, comentario: string): Promise<Reporte>;
-  cuentasSuspendidas(signal?: AbortSignal): Promise<CuentaSuspendida[]>;
-  /** Reactiva una cuenta suspendida (RF24). */
-  reactivarCuenta(idUsuario: string): Promise<void>;
+  /** Revierte la suspensión originada por ese reporte y reactiva la cuenta (RF24). */
+  reactivarSuspension(idReporte: string): Promise<Reporte>;
+  /** Sesiones con conflicto detectado y aún sin resolver (BR18). */
   conflictos(signal?: AbortSignal): Promise<SesionEnConflicto[]>;
   /** Fija el resultado final de una sesión en conflicto (BR18). */
-  resolverConflicto(idSesion: string, resultado: ClosureResult): Promise<void>;
+  resolverConflicto(idSesion: string, resultado: ClosureResult, motivo: string): Promise<void>;
 }

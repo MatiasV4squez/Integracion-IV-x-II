@@ -31,7 +31,7 @@ export type AuthState = {
   /** Pide el enlace para restablecer la contraseña (con backend). */
   requestPasswordReset: (email: string) => Promise<ServiceResult<null>>;
   /** Cambia la contraseña con el token del enlace de recuperación (con backend). */
-  resetPassword: (token: string, newPassword: string) => Promise<ServiceResult<null>>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<ServiceResult<null>>;
   /** true si el backend recupera contraseñas por correo. */
   recoversPasswordByEmail: boolean;
   /** Cierra la sesión local porque el servidor rechazó el token (vencido o revocado). */
@@ -89,7 +89,7 @@ export function createAuthStore(service: AuthService, options: AuthStoreOptions 
     confirmEmail: (token) => service.confirmEmail(token),
     verifiesByEmailLink: service.verifiesByEmailLink,
     requestPasswordReset: (email) => service.requestPasswordReset(email),
-    resetPassword: (token, newPassword) => service.resetPassword(token, newPassword),
+    resetPassword: (email, code, newPassword) => service.resetPassword(email, code, newPassword),
     recoversPasswordByEmail: service.recoversPasswordByEmail,
 
     async expire(notice) {

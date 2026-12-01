@@ -44,6 +44,8 @@ export const expoNotifier: Notifier = {
   },
 
   async ensurePermission() {
+    // Android 13+: si no existe ningún canal, el sistema NO muestra el diálogo de permiso y la respuesta es "denegado".
+    await ensureChannels();
     const current = await Notifications.getPermissionsAsync();
     if (current.granted) return true;
     if (!current.canAskAgain) return false;
@@ -81,8 +83,11 @@ export const expoNotifier: Notifier = {
       const id = `${response.notification.request.identifier}:${response.notification.date}`;
       if (id === lastHandledResponse) return;
       lastHandledResponse = id;
+      // La respuesta guardada persiste entre aperturas: se limpia para no volver a abrir la misma sesión.
+      Notifications.clearLastNotificationResponse();
       const sessionId = response.notification.request.content.data?.sessionId;
-      if (typeof sessionId === 'string') handler(sessionId);
+      // Los avisos del servidor y el de prueba no traen sesión: solo abren la app.
+      if (typeof sessionId === 'string' && sessionId) handler(sessionId);
     };
     const subscription = Notifications.addNotificationResponseReceivedListener(open);
     // App abierta desde cero al tocar el aviso: la respuesta ya llegó antes de escuchar.

@@ -1,6 +1,6 @@
 import type { AuthGateway } from '@/application/ports/auth-gateway';
 import type { AuthErrorCode } from '@/domain/auth/auth';
-import { AppError } from '@/shared/errors';
+import { AppError, esRutaInexistente } from '@/shared/errors';
 
 import * as authApi from './usuarios-auth-api';
 
@@ -21,6 +21,31 @@ function toFailure(error: unknown, byStatus: Partial<Record<number, AuthErrorCod
   if (code) return fail(code, error.message);
   if (error.status >= 500) return fail('SERVER_ERROR', 'El servidor no está disponible en este momento. Intenta más tarde.');
   return fail('INVALID_DATA', error.message);
+}
+
+const RECUPERACION_NO_DISPONIBLE =
+  'La recuperación de contraseña todavía no está habilitada en el servidor de Studia (usuarios-auth). Pide a un administrador que restablezca tu acceso.';
+
+/** Errores comunes de la recuperación de contraseña: ruta inexistente o demasiados intentos. */
+/** Códigos de usuarios-auth (`recuperacion-password`) → código de la app. Se traduce por código, no por estado:
+ * un 400 puede ser "código incorrecto" o "datos inválidos" (p. ej. contraseña sin número). */
+const CODIGOS_RECUPERACION: Record<string, AuthErrorCode> = {
+  PASSWORD_RESET_CODE_INVALID: 'TOKEN_INVALID',
+  PASSWORD_RESET_CODE_USED: 'TOKEN_USED',
+  PASSWORD_RESET_CODE_EXPIRED: 'TOKEN_EXPIRED',
+  PASSWORD_RESET_TOO_MANY_ATTEMPTS: 'RATE_LIMITED',
+  PASSWORD_RESET_INVALID_REQUEST: 'INVALID_DATA',
+  PASSWORD_RESET_DELIVERY_FAILED: 'SERVER_ERROR',
+};
+
+function fallaRecuperacion(error: unknown) {
+  if (esRutaInexistente(error)) return fail('FEATURE_UNAVAILABLE', RECUPERACION_NO_DISPONIBLE);
+  if (error instanceof AppError) {
+    const code = error.code ? CODIGOS_RECUPERACION[error.code] : undefined;
+    if (code) return fail(code, error.message);
+    if (error.status === 429) return fail('RATE_LIMITED', 'Hiciste demasiados intentos seguidos. Espera unos minutos y vuelve a intentarlo.');
+  }
+  return toFailure(error);
 }
 
 /**
@@ -82,17 +107,19 @@ export function createHttpAuthGateway(): AuthGateway {
         await authApi.solicitarRecuperacion(email);
         return { ok: true, data: null };
       } catch (error) {
-        return toFailure(error);
+        // Un 404 de negocio (cuenta inexistente) se trata como éxito: no se revela qué correos están registrados.
+        if (error instanceof AppError && error.status === 404 && !esRutaInexistente(error)) return { ok: true, data: null };
+        return fallaRecuperacion(error);
       }
     },
 
-    /** 400 token inválido, 409 ya usado, 410 vencido (mismos códigos que la verificación del correo). */
-    async resetPassword(token, newPassword) {
+    /** 400 código inválido, 409 ya usado, 410 vencido, 429 bloqueado por intentos (se pide otro código). */
+    async resetPassword(email, code, newPassword) {
       try {
-        await authApi.restablecerPassword(token, newPassword);
+        await authApi.restablecerPassword(email, code, newPassword);
         return { ok: true, data: null };
       } catch (error) {
-        return toFailure(error, { 400: 'TOKEN_INVALID', 409: 'TOKEN_USED', 410: 'TOKEN_EXPIRED' });
+        return fallaRecuperacion(error);
       }
     },
 

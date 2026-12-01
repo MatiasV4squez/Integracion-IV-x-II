@@ -1,110 +1,155 @@
 import type { CatalogoRepository, ModeracionRepository } from '@/application/ports/repositories';
-import type { AccionReporte, CuentaSuspendida, EstadoReporte, Reporte, SesionEnConflicto } from '@/domain/moderacion/moderacion';
+import { ESTADOS_REPORTE_LISTA, type AccionReporte, ACCIONES_REPORTE, type EstadoReporte, type Reporte, type SesionEnConflicto } from '@/domain/moderacion/moderacion';
 import type { ClosureResult } from '@/domain/sesiones/session';
 
 import { api, SERVICIOS } from './http-client';
 
 /**
- * ⚠️ ENDPOINTS SUPUESTOS. En la rama `App` no hay contrato publicado para la moderación del administrador
- * (solo se conoce `POST /reportes-moderacion/reportes`). Todo lo de este archivo sigue el estilo de los
- * otros micros y está documentado en `docs/admin-endpoints.md` para que cada equipo lo confirme.
- * Si una ruta o un campo cambia, solo se edita aquí: el resto de la app no se entera.
+ * Moderación del administrador contra los endpoints REALES del API Gateway (ver docs/admin-endpoints.md):
+ *
+ * reportes-moderacion (guard AdminJwtGuard: rol ADMINISTRADOR, 403 `REPORT_ADMIN_REQUIRED`)
+ *   GET   /reportes/admin?estado=&pagina=&limite=   → { datos, paginacion, conflictos_sesion }
+ *   PATCH /reportes/:id/resolucion  { estado: DESESTIMADO|ADVERTIDO|SUSPENDIDO, motivo? }
+ *   PATCH /reportes/:id/reactivacion                (solo reportes SUSPENDIDO sin reactivar; 409 si no)
+ * agendamiento-sesiones
+ *   PATCH /sessions/:id/resolve-conflict  { nuevo_estado, motivo_resolucion, observaciones? }
+ *
+ * reportes-moderacion serializa con los nombres de Prisma (camelCase) y los BigInt como texto.
  */
 const RUTAS = {
-  reportesPendientes: `${SERVICIOS.reportes}/reportes`, // GET ?estado=PENDIENTE_REVISION
-  resolverReporte: (id: string) => `${SERVICIOS.reportes}/reportes/${encodeURIComponent(id)}/resolver`, // PATCH { accion, comentario }
-  cuentasSuspendidas: `${SERVICIOS.usuarios}/usuarios/suspendidos`, // GET
-  reactivarCuenta: (id: string) => `${SERVICIOS.usuarios}/usuarios/${encodeURIComponent(id)}/reactivar`, // PATCH
-  conflictos: `${SERVICIOS.sesiones}/sessions/conflicts`, // GET
-  resolverConflicto: (id: string) => `${SERVICIOS.sesiones}/sessions/${encodeURIComponent(id)}/resolve-conflict`, // PATCH { resultado_final }
+  reportesAdmin: `${SERVICIOS.reportes}/reportes/admin`,
+  resolverReporte: (id: string) => `${SERVICIOS.reportes}/reportes/${encodeURIComponent(id)}/resolucion`,
+  reactivar: (id: string) => `${SERVICIOS.reportes}/reportes/${encodeURIComponent(id)}/reactivacion`,
+  resolverConflicto: (id: string) => `${SERVICIOS.sesiones}/sessions/${encodeURIComponent(id)}/resolve-conflict`,
 } as const;
 
+/** El micro acepta `limite` entre 1 y 100. */
+export const LIMITE_MAXIMO = 100;
+
+type Id = string | number;
+
 type ReporteApi = {
-  id_reporte: string;
-  id_sesion: string;
-  id_reportador: string;
-  id_usuario_reportado: string;
+  id: Id;
   titulo: string;
   descripcion: string;
-  estado: EstadoReporte;
-  fecha_creacion: string;
-  fecha_resolucion?: string | null;
-  id_administrador?: string | null;
-  comentario_resolucion?: string | null;
+  estado: string;
+  idSesion: Id;
+  usuarioReportadorId: Id;
+  usuarioReportadoId: Id;
+  motivo?: string | null;
+  resueltoPorId?: Id | null;
+  resueltoEn?: string | null;
+  reactivadoPorId?: Id | null;
+  reactivadoEn?: string | null;
+  creadoEn: string;
 };
 
-type CuentaSuspendidaApi = { id_usuario: string; nombre: string; correo_institucional: string; fecha_suspension?: string | null; motivo?: string | null };
+type DeclaracionApi = { id_usuario: Id; resultado_declarado: string };
 
 type ConflictoApi = {
-  id_sesion: string;
-  id_materia: string;
-  id_tutor: string;
-  id_tutee: string;
-  inicio: string;
-  declaraciones?: { id_usuario: string; resultado_declarado: string }[];
+  id_aviso: string;
+  fecha_aviso: string;
+  id_sesion: Id;
+  contenido: {
+    id_sesion?: Id;
+    id_tutor: Id;
+    id_tutee: Id;
+    id_materia: Id;
+    fecha_conflicto?: string;
+    declaraciones?: DeclaracionApi[];
+  };
 };
 
-const aReporte = (r: ReporteApi): Reporte => ({
-  idReporte: r.id_reporte,
-  idSesion: r.id_sesion,
-  idReportador: r.id_reportador,
-  idUsuarioReportado: r.id_usuario_reportado,
+type ConsultaAdminApi = {
+  datos: ReporteApi[];
+  paginacion: { pagina: number; limite: number; total: number; total_paginas: number };
+  conflictos_sesion?: ConflictoApi[];
+};
+
+const texto = (v: Id | null | undefined) => (v === null || v === undefined ? null : String(v));
+
+const aEstado = (estado: string): EstadoReporte => {
+  const e = estado.trim().toUpperCase();
+  return (ESTADOS_REPORTE_LISTA as readonly string[]).includes(e) ? (e as EstadoReporte) : 'PENDIENTE';
+};
+
+export const aReporte = (r: ReporteApi): Reporte => ({
+  idReporte: String(r.id),
+  idSesion: String(r.idSesion),
+  idReportador: String(r.usuarioReportadorId),
+  idUsuarioReportado: String(r.usuarioReportadoId),
   titulo: r.titulo,
   descripcion: r.descripcion,
-  estado: r.estado,
-  fechaCreacion: r.fecha_creacion,
-  fechaResolucion: r.fecha_resolucion ?? null,
-  idAdministrador: r.id_administrador ?? null,
-  comentarioResolucion: r.comentario_resolucion ?? null,
+  estado: aEstado(r.estado),
+  fechaCreacion: r.creadoEn,
+  fechaResolucion: r.resueltoEn ?? null,
+  idAdministrador: texto(r.resueltoPorId),
+  comentarioResolucion: r.motivo ?? null,
+  fechaReactivacion: r.reactivadoEn ?? null,
 });
 
-const aCuenta = (c: CuentaSuspendidaApi): CuentaSuspendida => ({
-  idUsuario: c.id_usuario,
-  nombre: c.nombre,
-  correo: c.correo_institucional,
-  fechaSuspension: c.fecha_suspension ?? null,
-  motivo: c.motivo ?? null,
-});
+const aResultado = (r: string | undefined): ClosureResult | null => {
+  const v = r?.trim().toLowerCase();
+  return v === 'completada' || v === 'no_realizada' || v === 'inasistencia' ? v : null;
+};
 
-/** Adaptador del puerto ModeracionRepository hacia reportes-moderacion, usuarios-auth y agendamiento-sesiones. */
+/** Adaptador del puerto ModeracionRepository hacia reportes-moderacion y agendamiento-sesiones. */
 export function createHttpModeracionRepository(deps: { catalogo: CatalogoRepository }): ModeracionRepository {
+  const consultar = (query: { estado?: string; pagina?: number; limite?: number }, signal?: AbortSignal) =>
+    api.get<ConsultaAdminApi>(RUTAS.reportesAdmin, query, signal);
+
   return {
-    async reportesPendientes(signal) {
-      const lista = await api.get<ReporteApi[]>(RUTAS.reportesPendientes, { estado: 'PENDIENTE_REVISION' }, signal);
-      return lista.map(aReporte).sort((a, b) => a.fechaCreacion.localeCompare(b.fechaCreacion));
+    async reportes({ estado, pagina = 1, limite = 20 }, signal) {
+      const res = await consultar({ estado, pagina, limite: Math.min(Math.max(1, limite), LIMITE_MAXIMO) }, signal);
+      return {
+        reportes: res.datos.map(aReporte),
+        pagina: res.paginacion.pagina,
+        totalPaginas: res.paginacion.total_paginas,
+        total: res.paginacion.total,
+      };
     },
 
     async resolverReporte(idReporte, accion: AccionReporte, comentario) {
-      return aReporte(await api.patch<ReporteApi>(RUTAS.resolverReporte(idReporte), { accion, comentario: comentario || undefined }));
+      const motivo = comentario.trim();
+      return aReporte(
+        await api.patch<ReporteApi>(RUTAS.resolverReporte(idReporte), {
+          estado: ACCIONES_REPORTE[accion].resultado,
+          ...(motivo ? { motivo } : {}),
+        }),
+      );
     },
 
-    async cuentasSuspendidas(signal) {
-      return (await api.get<CuentaSuspendidaApi[]>(RUTAS.cuentasSuspendidas, undefined, signal)).map(aCuenta);
-    },
-
-    async reactivarCuenta(idUsuario) {
-      await api.patch(RUTAS.reactivarCuenta(idUsuario));
+    async reactivarSuspension(idReporte) {
+      return aReporte(await api.patch<ReporteApi>(RUTAS.reactivar(idReporte)));
     },
 
     async conflictos(signal): Promise<SesionEnConflicto[]> {
-      const [lista, materias] = await Promise.all([api.get<ConflictoApi[]>(RUTAS.conflictos, undefined, signal), deps.catalogo.listar(signal)]);
-      const declaracion = (c: ConflictoApi, idUsuario: string) => {
-        const r = c.declaraciones?.find((d) => d.id_usuario === idUsuario)?.resultado_declarado;
-        return r ? (r.toLowerCase() as ClosureResult) : null;
-      };
-      return lista.map((c) => ({
-        idSesion: c.id_sesion,
-        materia: materias.find((m) => m.id === c.id_materia)?.name ?? `Materia #${c.id_materia}`,
-        idTutor: c.id_tutor,
-        idTutee: c.id_tutee,
-        inicio: c.inicio,
-        declaracionTutor: declaracion(c, c.id_tutor),
-        declaracionTutee: declaracion(c, c.id_tutee),
-      }));
+      // Los conflictos pendientes llegan junto a la consulta de reportes; basta con la página más pequeña.
+      const [res, materias] = await Promise.all([consultar({ pagina: 1, limite: 1 }, signal), deps.catalogo.listar(signal).catch(() => [])]);
+      return (res.conflictos_sesion ?? []).map((c) => {
+        const idTutor = String(c.contenido.id_tutor);
+        const idTutee = String(c.contenido.id_tutee);
+        const idMateria = String(c.contenido.id_materia);
+        const declaracion = (idUsuario: string) =>
+          aResultado(c.contenido.declaraciones?.find((d) => String(d.id_usuario) === idUsuario)?.resultado_declarado);
+        return {
+          idSesion: String(c.id_sesion),
+          idMateria,
+          materia: materias.find((m) => m.id === idMateria)?.name ?? `Materia #${idMateria}`,
+          idTutor,
+          idTutee,
+          fechaConflicto: c.contenido.fecha_conflicto ?? c.fecha_aviso,
+          declaracionTutor: declaracion(idTutor),
+          declaracionTutee: declaracion(idTutee),
+        };
+      });
     },
 
-    async resolverConflicto(idSesion, resultado) {
-      await api.patch(RUTAS.resolverConflicto(idSesion), { resultado_final: resultado.toUpperCase() });
+    async resolverConflicto(idSesion, resultado, motivo) {
+      await api.patch(RUTAS.resolverConflicto(idSesion), {
+        nuevo_estado: resultado.toUpperCase(),
+        motivo_resolucion: motivo.trim(),
+      });
     },
   };
 }
